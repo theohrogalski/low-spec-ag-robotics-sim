@@ -43,3 +43,6 @@
   recall 0.94, dups 639->50. Also: scan new_fruit counts this tree's confirmed tracks only; pick navigation failures
   report goto reason (blocked/timeout) instead of 'unreachable'; 'missing' needs 2 s without sighting too.
   Tests: ekf_harness matches estimator to white GNSS / zero baro bias; new regression tests (belief x3, baro).
+- 2026-12-06T06:20-05:00 — Perf: collision idle-skip + broadphase; belief batched updates + 1 Hz KD-tree merge;
+  detector vectorised _make_batch + still-camera visibility cache; compute.raycaster wired to sensors.
+  orchard_default 1.03x -> 1.22x RT (10x NOT reached; table + next levers in docs/teams/runtime.md 6b). small_test 6.3x.

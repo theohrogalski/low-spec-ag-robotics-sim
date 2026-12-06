@@ -194,6 +194,33 @@ On the default scenario (10 s) the same settings give P 0.97.
   budget, not the loop.
 * small_test runs at 6.6× real time.
 
+## 6b. Performance (agent_core, 2026-12-06)
+
+Headless, ARM64 WSL2, 1 thread, `sim.dt` 0.01. Measured with
+`agsim.perf.Profiler` (`sim.profile=true`) and cProfile over 10-60 s of sim time.
+
+| scenario | before | after | notes |
+|---|---|---|---|
+| orchard_default (8 robots) | 1.03x RT (0.8x reported earlier) | 1.22x RT | side pick detectors + drone wrist detector added for harvest (+11 detectors) |
+| small_test (3 robots) | 6.2-6.6x RT | 6.3x RT | |
+
+Per-section cost on orchard_default after changes (ms per 10 ms step): sensors 6.1, physics 1.55, brains 0.24,
+coordination 0.13. Sensor breakdown per 30 s sim: fruit detectors 8.8 s (2.9 ms/call, ~100 calls/s, about
+2/3 visibility raycasts), belief ingest 3.6 s (1.2 ms/msg), Lidar2D 2.9 s (2.4 ms/scan), Lidar3D 1.2 s, IMU 0.8 s.
+
+Levers applied (physics semantics unchanged, oracle tests green):
+- collision gate: no narrow phase when the base did not move; bounding-circle broad phase vs other robots (physics 2.6 -> 1.4 s / 10 s).
+- belief: batched (vectorised) KF updates for associated pairs; duplicate merge moved to a 1 Hz KD-tree pass in maintain().
+- detector: detections built in one vectorised batch (`_make_batch`); visibility raycasts cached while the camera is still
+  (1 cm / 0.5 deg, <= 3 frames: scan dwell / pick hold).
+- `compute.raycaster` now reaches the sensors (`build_sensors_for(..., raycaster=)`). Only the numba backend exists in practice
+  (`native` is not built and falls back; `numpy` is slower).
+
+10x RT on orchard_default is NOT reached. What remains is per-step Python overhead spread across ~20 detectors,
+4 lidars, 8 robot steps at 100 Hz. Next levers (structural): detector/lidar rates tied to the active skill
+(e.g. side pick cameras 1 Hz in transit), numba kernels for `visibility.compute` + detector batch, belief neighbour search
+via a per-message KD-tree, sub-stepping idle robots at lower physics rates.
+
 ## 7. Known limitations and open issues
 * The belief does not model comm limits: one shared map, as if detections were broadcast instantly.
   Peers and allocation do respect comm.
