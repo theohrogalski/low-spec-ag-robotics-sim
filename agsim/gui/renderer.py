@@ -214,6 +214,7 @@ class Renderer:
         self.q: Quality = get_quality(quality) if isinstance(quality, str) else quality
         self.stats: dict = {}
         self.gpu_sync = False          # ctx.finish() per section for exact profiler timings
+        self.fog_scale = 1.0           # map mode lowers the aerial haze (camera ~60 m up)
         self._fbo = None
         self._fbo_size = (0, 0)
         self._shadow = None
@@ -435,7 +436,7 @@ class Renderer:
             "u_sun_dir": tuple(sun),
             "u_sun_col": e.sun_col, "u_sky_zenith": e.sky_zenith, "u_sky_horizon": e.sky_horizon,
             "u_ground_bounce": e.ground_bounce,
-            "u_fog_density": float(self.q.fog_density),
+            "u_fog_density": float(self.q.fog_density * self.fog_scale),
             "u_wind": tuple(e.wind), "u_exposure": float(e.exposure),
             "u_ground_z": float(self.static.ground_z if self.static else 0.0),
             "u_noise": 6,

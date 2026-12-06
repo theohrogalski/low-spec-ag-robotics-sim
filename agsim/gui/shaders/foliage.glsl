@@ -105,14 +105,20 @@ void main() {
     float facing = abs(dot(n, v));
 #ifdef LEAF_DETAIL
     float leaf = vnoise3(wp * 7.0) * 0.6 + vnoise3(wp * 19.0) * 0.4;
+    // individual leaves: ~3 cm white-noise speckle (noise texture alpha); mipmapping fades it
+    // to 0.5 with distance, so it only adds detail where leaves are resolvable
+    vec2 lp = (wp.xy + wp.z * vec2(0.71, 1.37)) * 0.13;
+    float sp = texture(u_noise, lp).a;
+    float sp2 = texture(u_noise, lp * 2.7 + 0.31).a;
 #else
     float leaf = vnoise3(wp * 8.0);
+    float sp = 0.5, sp2 = 0.5;
 #endif
-    // leaf gaps: dithered cutout near grazing angles (semi-transparent rim)
-    float edge = 1.0 - smoothstep(0.0, 0.5, facing);
-    if (leaf + 0.25 * ign(gl_FragCoord.xy) < edge * 0.9) discard;
-    n = normalize(n + (vec3(leaf, fract(leaf * 7.13), leaf * leaf) - 0.4) * 0.8);
-    vec3 alb = v_col * (0.55 + 0.8 * leaf);
+    // leaf gaps: dithered cutout near grazing angles (semi-transparent rim) + small holes
+    float edge = 1.0 - smoothstep(0.0, 0.55, facing);
+    if (leaf + 0.25 * ign(gl_FragCoord.xy) + (sp - 0.5) * 0.5 < edge * 0.95) discard;
+    n = normalize(n + vec3(leaf - 0.45, sp - 0.5, sp2 - 0.5) * 0.9);
+    vec3 alb = v_col * (0.5 + 0.6 * leaf + 0.45 * (sp * 0.6 + sp2 * 0.4));
     // darker deep inside the cluster / under the canopy
     ao *= 0.6 + 0.4 * smoothstep(0.15, 0.7, leaf);
     float sh = shadow_at(wp, n);

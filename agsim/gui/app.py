@@ -291,6 +291,7 @@ class App:
         w, h = self.size
         rs = (snap or {}).get("robots") or []
         self.cam_state = self.camera.update(dt, rs, w / max(h, 1))
+        self.renderer.fog_scale = 0.15 if self.camera.mode == "map" else 1.0
         fr = self.builder.build(snap or {}, self.flags, self.selected, self.bus,
                                 self.static.ground_z)
         fr.focus = self.cam_state.target

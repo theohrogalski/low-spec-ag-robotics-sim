@@ -83,6 +83,8 @@ belief:
   min_obs: 3              # detections before a track is CONFIRMED
   cov_scale: 2.0          # detector covariance calibration (reported cov is ~3x optimistic,
   min_sigma: 0.02         #   see docs/teams/runtime.md); floor 2 cm per axis
+  confirm_score: 0.65     # mean detector score to confirm (foliage FPs score 0.3-0.7, fruit p10 0.74)
+  merge_dist: 0.05        # m; closer track centres are one fruit (real fruit spacing >= ~7 cm)
 
 recording:
   enabled: true

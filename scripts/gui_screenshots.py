@@ -76,6 +76,9 @@ def closeup(a, out):
     """A ground harvester picking with its arm while a picker drone works the same tree."""
     app, _ = make_app(a.cfg, a.size, "high", False, 0.0)
     sim, dt = app.sim, app.sim.dt
+    rows = np.asarray(app.static.rows or [(0, 0, 1, 0)], float)
+    u = rows[0, 2:4] - rows[0, 0:2]
+    u /= np.linalg.norm(u)                               # tree-row (= lane) direction
     best = None
     for k in range(int(a.closeup_max / dt)):
         sim.step()
@@ -88,10 +91,12 @@ def closeup(a, out):
         drones = [r for r in rs if r.get("kind") == "drone" and "pick" in (r.get("status") or "")]
         for g in ground:
             for d in drones:
-                dd = np.linalg.norm(np.asarray(g["pose"][:2]) - np.asarray(d["pose"][:2]))
+                v = np.asarray(d["pose"][:2]) - np.asarray(g["pose"][:2])
+                along, lateral = abs(float(v @ u)), abs(float(v @ np.array([-u[1], u[0]])))
                 arm = np.linalg.norm(np.asarray(g["ee_pos"]) - np.asarray(g["pose"][:3]) - (0, 0, 0.6))
-                score = dd - 0.5 * arm
-                if dd < 6.0 and (best is None or score < best[0]):
+                score = along + 3.0 * lateral - 0.5 * arm
+                # same lane (no tree row in between), a few metres apart along it
+                if lateral < 1.6 and 1.0 < along < 7.0 and (best is None or score < best[0]):
                     best = (score, sim.t, g["id"], d["id"])
         if best is not None and sim.t > a.warmup and best[1] > a.warmup * 0.5:
             break
@@ -105,10 +110,12 @@ def closeup(a, out):
         gid, did = best[2], best[3]
     g, d = rs[gid], rs[did]
     pg, pd = np.asarray(g["pose"][:3]), np.asarray(d["pose"][:3])
-    tgt = pg * 0.55 + pd * 0.45 + (0, 0, 0.9)
-    yaw_g = g["pose"][5]
+    tgt = pg * 0.5 + pd * 0.5 + (0, 0, 0.8)
     span = np.linalg.norm(pg[:2] - pd[:2])
-    orbit(app, math.degrees(yaw_g) + 200, 12, max(4.2, span * 1.25 + 2.5), tgt, 46)
+    # look down the lane from behind the ground robot: arm in front, drone beyond it
+    side = u if float((pg[:2] - pd[:2]) @ u) > 0 else -u
+    yaw = math.degrees(math.atan2(side[1], side[0])) + 12.0
+    orbit(app, yaw, 9, 3.2 + span * 0.8, tgt, 52)
     print(f"  closeup t={app.sim.t:.1f}s {gid} + {did} (span {span:.1f} m)")
     kb = render(app, out)
     app.close()
@@ -130,8 +137,9 @@ def dashboard(a, out):
 
 def map_mode(a, out):
     app, _ = make_app(a.cfg, a.size, "medium", True, a.warmup)
+    app.set_quality("high")
     app.set_camera_mode("map")
-    app.flags.belief_confirmed = True
+    app.flags.belief_confirmed = False                 # assigned/picked/failed only: readable
     app.dashboard.tab_request = "Events"
     app.camera._eye = None
     kb = render(app, out, 6)
@@ -146,7 +154,8 @@ def sensor_view(a, out):
     app.select(sel)
     app.set_camera_mode("follow")
     app.dashboard.tab_request = "Sensors"
-    app.frame(1 / 30)                                  # dashboard enables the robot's camera
+    app.frame(1 / 30)                                  # tab becomes active...
+    app.frame(1 / 30)                                  # ...and enables the robot's camera
     app.runner.step_once(int(0.6 / app.sim.dt))        # let it render a few frames
     app.dashboard.tab_request = "Sensors"
     app.camera._eye = None

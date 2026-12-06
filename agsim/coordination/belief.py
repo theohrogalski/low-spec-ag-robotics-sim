@@ -61,6 +61,7 @@ except ImportError:  # pragma: no cover
 
 _ACTIVE_ASSOC = (BeliefStatus.CANDIDATE, BeliefStatus.CONFIRMED, BeliefStatus.ASSIGNED,
                  BeliefStatus.FAILED)
+_MERGEABLE = (BeliefStatus.CANDIDATE, BeliefStatus.CONFIRMED, BeliefStatus.ASSIGNED)
 CONFIRMED_LIKE = (BeliefStatus.CONFIRMED, BeliefStatus.ASSIGNED, BeliefStatus.PICKED,
                   BeliefStatus.FAILED)
 _BIG = 1e12
@@ -107,7 +108,12 @@ class BeliefManager:
     detector's reported covariance is optimistic),
     hit_evidence 1.0, miss_evidence 0.1, reject_evidence -1.0,
     candidate_timeout 30.0 s, miss_model True, view_fov_deg 60, view_range 2.5,
-    min_score 0.0 (detections below are ignored), initial_capacity 1024.
+    min_score 0.0 (detections below are ignored), initial_capacity 1024,
+    confirm_score 0.0 (a CANDIDATE is confirmed only once its running mean detector
+    score reaches this: foliage false positives score ~0.3-0.7, real fruit ~0.75-0.95),
+    merge_dist 0.0 (m; > 0 merges a track into an older one whose centre is closer
+    than this: two real fruit centres can not be closer than ~one fruit diameter, so
+    such pairs are duplicates from occlusion depth bias / pose error).
     """
 
     def __init__(self, cfg: dict | None = None):
@@ -130,6 +136,9 @@ class BeliefManager:
         self.view_cos = float(np.cos(np.radians(float(cfg.get("view_fov_deg", 60.0)) / 2)))
         self.view_range = float(cfg.get("view_range", 2.5))
         self.min_score = float(cfg.get("min_score", 0.0))
+        self.confirm_score = float(cfg.get("confirm_score", 0.0))
+        self.merge_dist = float(cfg.get("merge_dist", 0.0))
+        self.n_merged = 0
         self._cap0 = int(cfg.get("initial_capacity", 1024))
         self._trees_xy = None
         self._tree_ids = None
@@ -350,9 +359,50 @@ class BeliefManager:
         if v[g] > v.get(int(self._gt_id[i]), 0):
             self._gt_id[i] = g
         if (self._status[i] == BeliefStatus.CANDIDATE and n >= self.min_obs
-                and self._evidence[i] > 0):
+                and self._evidence[i] > 0 and self._score[i] >= self.confirm_score):
             self._status[i] = BeliefStatus.CONFIRMED
         self._move(i)
+        if self.merge_dist > 0:
+            self._merge_duplicates(i)
+
+    def _merge_duplicates(self, i: int) -> None:
+        """Absorb track i into an older active track closer than merge_dist (or the
+        reverse when i is the older one). The absorbed track becomes REJECTED."""
+        p = self._est_pos[i]
+        md2 = self.merge_dist ** 2
+        for j in self._neighbours(p):
+            if j == i or self._status[j] not in _MERGEABLE:
+                continue
+            d = self._est_pos[j] - p
+            if float(d @ d) > md2:
+                continue
+            keep, drop = (j, i) if j < i else (i, j)
+            if self._status[drop] not in (BeliefStatus.CANDIDATE, BeliefStatus.CONFIRMED):
+                continue                    # never drop a track a robot is working on
+            # information-form fusion of the two estimates
+            Pk, Pd = self._cov[keep], self._cov[drop]
+            S = Pk + Pd
+            K = Pk @ np.linalg.inv(S)
+            self._est_pos[keep] = self._est_pos[keep] + K @ (self._est_pos[drop] - self._est_pos[keep])
+            P = (np.eye(3) - K) @ Pk
+            self._cov[keep] = 0.5 * (P + P.T)
+            nk, nd = int(self._n_obs[keep]), int(self._n_obs[drop])
+            self._score[keep] = (self._score[keep] * nk + self._score[drop] * nd) / max(nk + nd, 1)
+            self._n_obs[keep] = nk + nd
+            self._evidence[keep] += max(self._evidence[drop], 0.0)
+            self._last_seen[keep] = max(self._last_seen[keep], self._last_seen[drop])
+            self._best_vis[keep] = max(self._best_vis[keep], self._best_vis[drop])
+            for g, c in self._votes[drop].items():
+                self._votes[keep][g] = self._votes[keep].get(g, 0) + c
+            v = self._votes[keep]
+            self._gt_id[keep] = max(v, key=v.get)
+            if (self._status[keep] == BeliefStatus.CANDIDATE and self._n_obs[keep] >= self.min_obs
+                    and self._evidence[keep] > 0 and self._score[keep] >= self.confirm_score):
+                self._status[keep] = BeliefStatus.CONFIRMED
+            self._status[drop] = BeliefStatus.REJECTED
+            self._move(keep)
+            self.n_merged += 1
+            return
 
     def ingest(self, msg, robot_id: str | None = None, t: float | None = None) -> dict:
         """Fuse one DetectionsMsg. Returns {'matched','new','missed'} counts."""
