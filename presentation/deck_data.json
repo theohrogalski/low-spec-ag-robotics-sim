@@ -150,8 +150,8 @@
     ]
   },
   "tests": {
-    "_source": "pytest --collect-only + full run 2026-12-06: 971 passed in 127 s",
-    "total": 971,
+    "_source": "full run 2026-12-06 after black-box audit: 1172 passed, 3 xfailed (audit findings) in 184 s",
+    "total": 1175,
     "by_area": {
       "world": 42,
       "robots": 108,
@@ -163,7 +163,7 @@
       "runtime": 171,
       "ros": 74,
       "gui": 22,
-      "verification": 10
+      "verification": 214
     }
   },
   "results": {

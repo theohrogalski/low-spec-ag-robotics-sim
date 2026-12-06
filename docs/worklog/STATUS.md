@@ -48,12 +48,18 @@ After 3rd usage-limit stop, the 10 team agents are retired. Three consolidated a
 - Agent A (core integration) — DONE 2026-12-06 (reviewed). 23 bug fixes (B1–B21 + B's findings; see docs/worklog/agent_core.md). small_test harvest 0 → 6.6±3.4 fruit/300 s (fsm, 5 seeds); belief precision 0.20 → 0.71–0.82. orchard_default 1.22× RT (target 10× NOT met; sensors 6.1 ms/step). Picker drones still harvest 0; mpc brain 0; orchard_default recall 0.42. Integrator: full suite `python -m pytest -q tests` → 971 passed in 127 s.
 - Deck — presentation/AgSim.pptx (20 slides) from presentation/build_deck.py + deck_data.json (every number cites its source). Rebuild: `python presentation/build_deck.py`. Validated with the pptx skill validator + geometric text-fit check; NOT visually rendered (LibreOffice not installed, no sudo) — open it once in PowerPoint to eyeball.
 
+- Black-box auditor — DONE 2026-12-06 (reviewed). 204 tests in tests/verification/test_bb_*.py from docs only; 3 strict xfails = AUDIT-1..3 (docs/worklog/auditor.md). Full suite 1172 passed + 3 xfailed.
+
 ## Open issues (after Phase 2)
 1. Picker drones harvest 0 (wrist-cam tracking, trellis contact, ~0.3 m float-RTK error under canopy).
 2. orchard_default 1.22× RT vs 10× target — needs skill-dependent sensor rates, numba visibility/detector, idle-robot physics decimation.
 3. mpc brain harvests 0 (base never settles at stand-off pose).
 4. orchard_default belief recall 0.42, 1,449 duplicate tracks.
 5. No real LLM/VLA model exercised (no credentials/servers/GPU).
+6. AUDIT-3: in-sim EKF pose_cov overconfident (NEES 4.8 scout / 8.5 picker drone / 14.8 harvester vs ~3) — likely contributes to 1 and 4.
+7. AUDIT-1: sim.reset(seed) after a run does not reproduce a fresh run (state survives reset; diverges at t=4.26 s).
+8. AUDIT-2: registry category 'raycaster' empty; raycasters only via get_raycaster().
+9. Realism note: drop to an empty bin's floor (0.57 m) damages fruit; review bin release.
 
 ## Phase 2 (integration) plan
 1. Wait for world + robots to finish (they change the pick path).

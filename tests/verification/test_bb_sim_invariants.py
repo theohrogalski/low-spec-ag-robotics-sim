@@ -128,16 +128,22 @@ class _Recorder:
         return True
 
 
-def _wrap_brains(sim, sink: list, every: int = 50):
-    """Capture a sample of Observations handed to each brain (black-box)."""
+def _wrap_brains(sim, sink: list, every: int = 50, nees_sink: list | None = None):
+    """Capture a sample of Observations handed to each brain (black-box), and for every
+    act() the (estimate, covariance, truth) triple for an estimator-consistency check."""
     for rid, brain in sim.brains.items():
         orig = brain.act
         cnt = {"n": 0}
 
-        def act(obs, _orig=orig, _cnt=cnt):
+        def act(obs, _orig=orig, _cnt=cnt, _rid=rid):
             _cnt["n"] += 1
             if _cnt["n"] % every == 1:
                 sink.append(obs)
+            if nees_sink is not None:
+                tp = sim.robot_by_id[_rid].state.pose
+                pe = obs.pose_est
+                nees_sink.append((_rid, obs.t, np.array([pe.x, pe.y, pe.z]) - np.array([tp.x, tp.y, tp.z]),
+                                  np.array(obs.pose_cov, dtype=float)[:3, :3].copy()))
             return _orig(obs)
 
         brain.act = act
@@ -149,7 +155,8 @@ def run(tmp_path_factory):
     sim = Simulation(SMALL, overrides=["recording.enabled=true", f"recording.out_dir={out}"], seed=SEED)
     bins0 = sum(int(b.get("count", 0)) for b in sim.env.bins())
     rec = _Recorder(sim)
-    _wrap_brains(sim, rec.obs_seen)
+    nees = []
+    _wrap_brains(sim, rec.obs_seen, nees_sink=nees)
     sim.run(DURATION, callback=rec)
     metrics = sim.metrics()
     summary = sim.env.harvest_summary()
@@ -158,7 +165,7 @@ def run(tmp_path_factory):
     final_state = sim.env.fruits.state.copy()
     true_poses = {r.id: r.state.pose.copy() for r in sim.robots}
     run_dir = sim.close()
-    return dict(sim=sim, rec=rec, metrics=metrics, summary=summary, payload=payload, bins0=bins0,
+    return dict(sim=sim, rec=rec, metrics=metrics, nees=nees, summary=summary, payload=payload, bins0=bins0,
                 bins1=bins1, final_state=final_state, run_dir=run_dir, true_poses=true_poses)
 
 
@@ -282,6 +289,49 @@ def test_metrics_json_matches(run):
     for k in ("harvested", "dropped", "damaged", "on_tree", "picks_reported", "fruit_total"):
         if k in m:
             assert mj[k] == m[k], k
+
+
+def test_metric_definitions(run):
+    """runtime.md §1 metric definitions, recomputed from primitive state / the event log."""
+    m, sim = run["metrics"], run["sim"]
+    assert m["energy_j"] == pytest.approx(sum(r.state.energy_used_j for r in sim.robots), rel=1e-9)
+    assert m["distance_m"] == pytest.approx(sum(r.state.distance_travelled for r in sim.robots), rel=1e-9)
+    assert m["harvest_rate_per_hour"] == pytest.approx(m["harvested"] / sim.t * 3600.0, rel=1e-9)
+    ev = _events(run["run_dir"])
+    br = [e for e in ev if e.get("src") == "brain"]
+    n_pick = sum(1 for e in br if _etype(e) == "fruit_picked")
+    n_fail = sum(1 for e in br if _etype(e) == "pick_failed")
+    n_lost = sum(1 for e in br if _etype(e) == "fruit_lost")
+    if n_pick + n_fail + n_lost:
+        assert m["pick_success_rate"] == pytest.approx(n_pick / (n_pick + n_fail + n_lost), rel=1e-9)
+    if m["harvested"]:
+        assert m["energy_per_fruit_j"] == pytest.approx(m["energy_j"] / m["harvested"], rel=1e-9)
+
+
+def test_battery_soc_equals_energy_budget(run):
+    """SOC = stored energy / capacity (robots.md Charging): without charging,
+    (1 - SOC) * battery_wh * 3600 == energy_used_j (all robots start full)."""
+    for r in run["sim"].robots:
+        if r.state.charging:
+            continue
+        used = (1.0 - r.state.battery) * r.spec.battery_wh * 3600.0
+        assert used == pytest.approx(r.state.energy_used_j, rel=1e-6, abs=1e-3), r.id
+        assert r.state.energy_used_j > 0
+
+
+@pytest.mark.xfail(strict=True, reason="AUDIT-3: in-sim EKF position covariance is overconfident "
+                                       "(time-avg NEES 4.8/8.5/14.8 vs 3 for scout/picker/harvester)")
+def test_estimator_position_covariance_consistent_in_sim(run):
+    """Observation.pose_cov is the estimator covariance (control/base.py); a consistent filter has
+    E[e^T P^-1 e] = 3 for position (sensors.md EKF NEES claim). Errors are time-correlated, so allow 2x."""
+    by = {}
+    for rid, t, e, C in run["nees"]:
+        if t < 10.0:      # convergence period
+            continue
+        by.setdefault(rid, []).append(float(e @ np.linalg.solve(C, e)))
+    assert by
+    means = {rid: float(np.mean(v)) for rid, v in by.items()}
+    assert all(m < 6.0 for m in means.values()), means
 
 
 # ------------------------------------------------------------------ information hygiene
