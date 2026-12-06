@@ -150,7 +150,7 @@ and `list_runs(root)`.
   * `fruiting_wall_vs_vtrellis`: sweep over `environment.architecture` × 3 seeds.
 
 ## 6. Verification evidence
-`pytest -q tests/unit/runtime/` gives **166 passed in ~20–25 s**; every file takes under 10 s.
+`pytest -q tests/unit/runtime/` gives **167 passed in ~16–25 s**; every file takes under 10 s.
 * **Hungarian vs brute force**: 40 random instances (1–4 robots × 1–5 tasks, with or without infeasible
   pairs) plus 10 multi-slot instances. Cardinality and cost match the enumerated lexicographic optimum
   within 1e-9.
@@ -213,5 +213,6 @@ On the default scenario (10 s) the same settings give P 0.97.
   assigned, completed, failed and retried.
 * **ros**: `robot_dicts` reads `est.pose`, but the sensors Estimator exposes `pose_est`, so the bridge
   currently publishes the true pose as the estimate. The sim honours `bus.estopped(rid)` and exposes `sim.task_queues`.
+* **robots**: expose the last `PickOutcome` as `robot.state.last_pick`; the sim already forwards it to `obs.sensors['tool']`.
 * **control-learning**: the dataset format above is now defined. Please reuse
   `agsim.data.dataset` rather than a parallel format.

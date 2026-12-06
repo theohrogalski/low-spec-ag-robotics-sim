@@ -11,7 +11,8 @@ class MockEnv(Environment):
     """Flat (or sloped) terrain, optional constant wind, a few fruit, simple pick physics:
     grasp ok if ee within r+3 cm, detach if pull_force >= detach_force, release -> IN_BIN if at_bin."""
 
-    def __init__(self, n_fruit=0, wind=(0.0, 0.0, 0.0), slope=(0.0, 0.0), capsules=None, boxes=None, bins=None):
+    def __init__(self, n_fruit=0, wind=(0.0, 0.0, 0.0), slope=(0.0, 0.0), capsules=None, boxes=None, bins=None,
+                 stations=None):
         super().__init__({})
         self.wind = np.asarray(wind, float)
         self.slope = slope
@@ -29,6 +30,7 @@ class MockEnv(Environment):
             g.box_hi = np.array([b[1] for b in boxes], np.float32)
         self.geometry = g
         self._bins = bins or []
+        self._stations = stations or []
         n = n_fruit
         z3 = lambda: np.zeros((n, 3))  # noqa: E731
         self.fruits = FruitField(pos=z3(), vel=z3(), anchor=z3(), stem_len=np.full(n, 0.03),
@@ -61,6 +63,9 @@ class MockEnv(Environment):
 
     def bins(self):
         return self._bins
+
+    def charging_stations(self):
+        return self._stations
 
     def fruit_visibility(self, eye, ids, n_samples=8):
         return np.ones(len(ids))

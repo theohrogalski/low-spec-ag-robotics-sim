@@ -141,7 +141,7 @@ def test_battery_energy_and_empty_battery_lands():
     run(r, env, 100)
     assert abs((r.state.energy_used_j - E) - P * 1.0) / (P * 1.0) < 0.01
     assert r.state.battery < 1.0
-    r.state.energy_used_j = r.spec.battery_wh * 3600.0
+    r._stored_j = 0.0                                    # drain the battery
     run(r, env, 1500, Command(twist=Twist(vz=1.0)))      # commands ignored, forced descent
     assert r.state.battery == 0.0 and r.landed
 

@@ -11,7 +11,8 @@ Model (world frame z up, body FLU):
     w = env.wind_at(p, t);  exact for constant acceleration over a step.
   * J dw/dt = tau - w x J w  (J = composite URDF inertia), R <- R exp([w] dt).
   * Ground contact: base_link never below terrain + gear_height; landed when
-    thrust < weight (v, w zeroed, roll/pitch levelled).
+    thrust < weight (v, w zeroed, roll/pitch levelled). While landed the motors
+    idle (no power) until a climb (vz > 0.05 m/s) or a low_level command is given.
 Controller (``Command.twist`` = world-frame velocity setpoint vx,vy,vz + yaw
 rate wz; ``Command.low_level`` = raw [T (N), tx, ty, tz (N m)]):
   velocity PI (kv, kv_i) + drag feed-forward -> desired force F (tilt limited
@@ -152,8 +153,10 @@ class Multirotor(URDFRobot):
         vref, rref = self._vref(cmd)
         use_ll = cmd.low_level is not None
         ll = np.asarray(cmd.low_level, float) if use_ll else self._zero4
-        if self.landed and st.battery <= 0.0:
-            use_ll, ll = True, self._zero4
+        if self.landed and (st.battery <= 0.0 or (not use_ll and vref[2] <= 0.05)):
+            use_ll, ll = True, self._zero4          # on the ground: motors idle until climb is commanded
+            self.v_int[:] = 0.0
+            self.f[:] = 0.0
         p_old = self.p.copy()
         out = self._out
         quad_step(self.p, self.v, self.R, self.w, self.f, self.v_int, self._yaw_st, self.J, self.Jinv,

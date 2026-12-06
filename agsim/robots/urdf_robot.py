@@ -99,7 +99,11 @@ class URDFRobot(Robot):
             P.setdefault("bin_offset", (float(Tb[0, 3]), float(Tb[1, 3]), float(Tb[2, 3] + bsz[2])))
             P.setdefault("bin_transfer", bin_el.get("transfer", "tube"))
         if self.arms:
-            P.setdefault("arm_mounts", [tuple(float(v) for v in a.shoulder_local) for a in self.arms])
+            mounts = []
+            for a in self.arms:          # shoulder = first joint frame (xyz, rpy) in base_link
+                Tm = a.T_mount @ a.origins[0]
+                mounts.append(tuple(float(v) for v in a.shoulder_local) + tuple(matrix_to_rpy(Tm[:3, :3])))
+            P.setdefault("arm_mounts", mounts)
             P.setdefault("arm_mount", P["arm_mounts"][0])
             P.setdefault("arm_reaches", [float(a.reach) for a in self.arms])
             P.setdefault("arm_names", [a.name for a in self.arms])
@@ -160,6 +164,7 @@ class URDFRobot(Robot):
         self._power_w = 0.0
         self._dt = 0.01
         self._ee_cache = [None] * len(self.arms)
+        self._stored_j = 3600.0 * self.spec.battery_wh
         self._Rbase = None
         self._reset_base(pose)
         self._Rbase = None
@@ -191,8 +196,46 @@ class URDFRobot(Robot):
         self._power_w = p_base + p_arm + float(self.params.get("idle_power_w", 0.0))
         st = self.state
         st.energy_used_j += self._power_w * dt
-        if not self.params.get("tethered", 0):
-            st.battery = max(0.0, 1.0 - st.energy_used_j / (3600.0 * self.spec.battery_wh))
+        cap = 3600.0 * self.spec.battery_wh
+        if self.params.get("tethered", 0):
+            return
+        p_chg = self._charge_power(env)
+        if p_chg > 0 and not st.charging:
+            env.events.append({"t": float(getattr(env, "t", 0.0)), "type": "charging_started",
+                               "fruit_id": -1, "robot_id": self.id})
+        st.charging = p_chg > 0
+        self._stored_j = min(cap, self._stored_j - self._power_w * dt + p_chg * dt)
+        if self._stored_j < 0.0:
+            self._stored_j = 0.0
+        st.battery = self._stored_j / cap
+
+    def _charge_power(self, env) -> float:
+        """Charging power (W) into the battery: robot stationary (|v| < 0.05 m/s,
+        |wz| < 0.05 rad/s; drones landed) with base_link within max(station
+        'radius', charge_radius) horizontally of an ``env.charging_stations()``
+        station whose 'kinds' (if given) include this robot's kind.
+        P = min(station 'power_w' (default 500 W), max_charge_c * battery_wh) * charge_efficiency."""
+        st = self.state
+        stations = env.charging_stations() if hasattr(env, "charging_stations") else []
+        if not stations:
+            return 0.0
+        tw = st.twist
+        if abs(tw.vx) > 0.05 or abs(tw.vy) > 0.05 or abs(tw.wz) > 0.05:
+            return 0.0
+        if self.kind == "drone" and not getattr(self, "landed", False):
+            return 0.0
+        x, y = st.pose.x, st.pose.y
+        cr = float(self.params.get("charge_radius", 0.6))
+        for s in stations:
+            kinds = s.get("kinds")
+            if kinds and self.kind not in kinds:
+                continue
+            sp = s["pos"]
+            if math.hypot(x - sp[0], y - sp[1]) <= max(cr, float(s.get("radius", 0.0))):
+                p = min(float(s.get("power_w", 500.0)),
+                        float(self.params.get("max_charge_c", 1.0)) * self.spec.battery_wh)
+                return p * float(self.params.get("charge_efficiency", 0.9))
+        return 0.0
 
     # ------------------------------------------------------------------ arms
     def _step_arms(self, dt: float) -> float:
@@ -259,6 +302,13 @@ class URDFRobot(Robot):
         out = env.interact(req)
         self.last_outcome = out
         st.last_tool_status = getattr(out, "status", "")
+        st.last_pick = {"t": float(getattr(env, "t", 0.0)), "phase": phase, "fruit_id": int(fid),
+                        "ok": bool(getattr(out, "ok", False)), "status": st.last_tool_status,
+                        "applied_force": float(getattr(out, "applied_force", 0.0)),
+                        "bruise_added": float(getattr(out, "bruise_added", 0.0)),
+                        "blocked_by": int(getattr(out, "blocked_by", -1)),
+                        "knocked_off": list(getattr(out, "knocked_off", []) or []),
+                        "detail": str(getattr(out, "detail", ""))}
         return out
 
     def _step_tool(self, dt: float, env) -> None:

@@ -17,7 +17,10 @@ Outputs (two heads, both trained; brain chooses via ``mode``)
       -> action chunk (B,H,7) by bin centres (:class:`ActionTokenizer`).
   skill ("skill"):   from readout token 0: skill logits over ``SKILL_NAMES``,
       side logits {left(+1), right(-1)} and a 2-D target (u,v) in normalised
-      image coordinates [0,1] (pixel / width, height) for pick_fruit.
+      image coordinates [0,1] (pixel / width, height) for pick_fruit, from a
+      *pointing head*: softmax attention of readout token 0 over the image
+      patch tokens -> expected patch centre + bounded offset (+-half a patch);
+      the attention map is returned as 'point_probs' (explainability / GUI).
 """
 from __future__ import annotations
 
@@ -138,7 +141,12 @@ class TinyVLA(nn.Module):
         self.ee_head = nn.Linear(c.d, EE_DIM * c.n_bins)
         self.skill_head = nn.Linear(c.d, len(SKILL_NAMES))
         self.side_head = nn.Linear(c.d, 2)
-        self.uv_head = nn.Linear(c.d, 2)
+        # pointing head: attention of readout token 0 over image patches -> expected patch centre
+        self.point_q, self.point_k = nn.Linear(c.d, c.d), nn.Linear(c.d, c.d)
+        self.uv_off = nn.Linear(c.d, 2)
+        g = c.img_size // c.patch
+        ii, jj = torch.meshgrid(torch.arange(g), torch.arange(g), indexing="ij")
+        self.register_buffer("patch_uv", torch.stack([(jj.flatten() + 0.5) / g, (ii.flatten() + 0.5) / g], 1))
 
     def forward(self, image: torch.Tensor, tokens: torch.Tensor, proprio: torch.Tensor) -> dict:
         B = image.shape[0]
@@ -152,10 +160,14 @@ class TinyVLA(nn.Module):
                          torch.zeros(B, 1 + c.horizon, dtype=torch.bool)], 1)
         h = self.norm(self.enc(seq, src_key_padding_mask=pad))
         ro = h[:, -c.horizon:]
+        n_img = x_img.shape[1]
+        att = torch.einsum("bd,bnd->bn", self.point_q(ro[:, 0]), self.point_k(h[:, :n_img])) / c.d ** 0.5
+        p_pt = att.softmax(-1)
+        uv = p_pt @ self.patch_uv + (0.5 / (c.img_size // c.patch)) * torch.tanh(self.uv_off(ro[:, 0]))
         return {"ee_logits": self.ee_head(ro).view(B, c.horizon, EE_DIM, c.n_bins),
                 "skill_logits": self.skill_head(ro[:, 0]),
                 "side_logits": self.side_head(ro[:, 0]),
-                "uv": torch.sigmoid(self.uv_head(ro[:, 0]))}
+                "uv": uv.clamp(0, 1), "point_logits": att}
 
     # ------------------------------------------------------------------ helpers
     def inputs(self, images, instructions, proprio) -> tuple:
@@ -173,7 +185,7 @@ class TinyVLA(nn.Module):
         sp = out["skill_logits"].softmax(-1).numpy()
         return {"ee_chunk": self.act_tok.decode(bins), "skill": [SKILL_NAMES[i] for i in sp.argmax(1)],
                 "skill_probs": sp, "side": np.where(out["side_logits"].argmax(-1).numpy() == 0, 1, -1),
-                "uv": out["uv"].numpy()}
+                "uv": out["uv"].numpy(), "point_probs": out["point_logits"].softmax(-1).numpy()}
 
     def loss(self, batch: dict) -> tuple[torch.Tensor, dict]:
         out = self(batch["image"], batch["tokens"], batch["proprio"])
@@ -185,8 +197,14 @@ class TinyVLA(nn.Module):
         l_side = (F.cross_entropy(out["side_logits"], side_t, reduction="none") * m).sum() / m.sum().clamp(min=1)
         mu = batch["uv_mask"].float()
         l_uv = ((((out["uv"] - batch["uv"]) ** 2).sum(-1)) * mu).sum() / mu.sum().clamp(min=1)
-        loss = l_ee + l_sk + 0.5 * l_side + 20.0 * l_uv
-        return loss, {"ee": l_ee.item(), "skill": l_sk.item(), "side": l_side.item(), "uv": l_uv.item()}
+        # auxiliary pointing loss: CE of the attention map against the patch containing the target
+        g = c.img_size // c.patch
+        cell = (batch["uv"].clamp(0, 0.999) * g).long()
+        tgt = cell[:, 1] * g + cell[:, 0]
+        l_pt = (F.cross_entropy(out["point_logits"], tgt, reduction="none") * mu).sum() / mu.sum().clamp(min=1)
+        loss = l_ee + l_sk + 0.5 * l_side + 20.0 * l_uv + 0.5 * l_pt
+        return loss, {"ee": l_ee.item(), "skill": l_sk.item(), "side": l_side.item(), "uv": l_uv.item(),
+                      "point": l_pt.item()}
 
 
 def config_dict(cfg: VLAConfig) -> dict:

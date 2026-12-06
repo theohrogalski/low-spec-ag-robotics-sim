@@ -42,6 +42,7 @@ builtin model or a safe hold command (see agsim.control.brains.vla).
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import socket
@@ -304,7 +305,8 @@ class OpenVLAHTTPAdapter(VLAAdapter):
         c = self.cfg
         self.url = c.get("url", os.environ.get("AGSIM_OPENVLA_URL", "http://127.0.0.1:8000/act"))
         self.timeout = float(c.get("timeout_s", 2.0))
-        self.image_size = tuple(c["image_size"]) if c.get("image_size", (224, 224)) else None
+        _isz = c.get("image_size", (224, 224))
+        self.image_size = tuple(_isz) if _isz else None
         self.encoding = c.get("encoding", "json_numpy")
         self.unnorm_key = c.get("unnorm_key")
         self._open = opener or urllib.request.urlopen
@@ -564,6 +566,11 @@ def ws_connect(url: str, timeout: float) -> socket.socket:
     if u.scheme != "ws":
         raise AdapterUnavailable("only ws:// supported by the stdlib websocket client")
     sock = socket.create_connection((u.hostname, u.port or 80), timeout=timeout)
+    return ws_client_handshake(sock, u)
+
+
+def ws_client_handshake(sock, u) -> socket.socket:
+    """HTTP/1.1 Upgrade handshake on an already-connected socket (u = urlparse(url))."""
     key = base64.b64encode(os.urandom(16)).decode()
     req = (f"GET {u.path or '/'} HTTP/1.1\r\nHost: {u.hostname}:{u.port or 80}\r\nUpgrade: websocket\r\n"
            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
@@ -576,7 +583,18 @@ def ws_connect(url: str, timeout: float) -> socket.socket:
         resp += c
     if b" 101 " not in resp.split(b"\r\n", 1)[0]:
         raise ConnectionError(f"handshake rejected: {resp[:60]!r}")
+    accept = base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest())
+    if accept not in resp:
+        raise ConnectionError("handshake: bad Sec-WebSocket-Accept")
     return sock
+
+
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+def ws_accept_value(key: str) -> str:
+    """Server side Sec-WebSocket-Accept for a client key (RFC 6455 sec. 4.2.2)."""
+    return base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
 
 
 class OpenPIAdapter(VLAAdapter):
@@ -593,12 +611,14 @@ class OpenPIAdapter(VLAAdapter):
     def default_mapping(self):
         return dict(gripper="close_positive", frame="base", native_dim=7)
 
-    def __init__(self, cfg=None):
+    def __init__(self, cfg=None, connect=None):
         super().__init__(cfg)
         c = self.cfg
+        self._connect_fn = connect or ws_connect     # (url, timeout) -> connected, upgraded socket
         self.url = c.get("url", os.environ.get("AGSIM_OPENPI_URL", "ws://127.0.0.1:8000"))
         self.timeout = float(c.get("timeout_s", 5.0))
-        self.image_size = tuple(c["image_size"]) if c.get("image_size", (224, 224)) else None
+        _isz = c.get("image_size", (224, 224))
+        self.image_size = tuple(_isz) if _isz else None
         self.keys = {"image": "observation/image", "wrist_image": "observation/wrist_image",
                      "state": "observation/state", "prompt": "prompt", **c.get("keys", {})}
         self.state_dim = int(c.get("state_dim", 8))
@@ -607,7 +627,7 @@ class OpenPIAdapter(VLAAdapter):
 
     def _connect(self):
         try:
-            self.sock = ws_connect(self.url, self.timeout)
+            self.sock = self._connect_fn(self.url, self.timeout)
             op, meta = ws_recv(self.sock)
             self.metadata = mp_unpack(meta) if op == 0x2 else {}
         except (OSError, ConnectionError, ValueError) as e:

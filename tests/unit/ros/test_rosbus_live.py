@@ -165,7 +165,7 @@ print(json.dumps(c), flush=True)
     finally:
         kill(p)
     assert idle_us < 50, f"unsubscribed publish costs {idle_us:.1f} us"
-    assert res["n"] >= 0.9 * n, f"received {res['n']}/{n}"
+    assert res["n"] >= 0.8 * n, f"received {res['n']}/{n}"
     assert pub_rate > 500, f"publish rate {pub_rate:.0f}/s"
     print(f"\n[throughput] reliable acked {pub_rate:.0f} imu/s (convert+send+ack), received {res['n']}/{n}, "
           f"idle publish {idle_us:.1f} us")

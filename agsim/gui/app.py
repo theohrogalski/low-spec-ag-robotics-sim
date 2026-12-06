@@ -113,6 +113,8 @@ class App:
         if mode in ("follow", "fpv") and self.selected < 0:
             self.select(0)
         self.camera.set_mode(mode, self.selected)
+        if mode == "map":
+            self.flags.belief_confirmed = True
 
     def reset(self, seed=None):
         def do(s):

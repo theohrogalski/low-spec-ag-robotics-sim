@@ -732,7 +732,8 @@ class Dashboard:
         app = self.app
         f = app.flags
         imgui.text_colored(V4(*theme.MUTED), "OVERLAYS")
-        for attr, label in (("belief", "Belief map markers"), ("tasks", "Task lines"),
+        for attr, label in (("belief", "Belief markers (assigned / picked / failed)"),
+                            ("belief_confirmed", "  + candidate & confirmed tracks"), ("tasks", "Task lines"),
                             ("paths", "Planned paths"), ("frustums", "Sensor frustums"),
                             ("lidar", "LiDAR points (selected)"), ("labels", "Robot labels"),
                             ("shadows", "Robot drop shadows")):

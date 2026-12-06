@@ -20,6 +20,7 @@ BELIEF_COLORS = np.array([
 @dataclass
 class OverlayFlags:
     belief: bool = True
+    belief_confirmed: bool = False   # also show candidate/confirmed tracks (dense)
     tasks: bool = True
     paths: bool = True
     frustums: bool = True
@@ -90,6 +91,8 @@ class FrameBuilder:
             bp = b.get("est_pos")
             if bp is not None and len(bp):
                 st = np.clip(np.asarray(b.get("status"), int), 0, 5)
+                keep = (st >= 2) & (st != 5) if not flags.belief_confirmed else (st != 5)
+                bp, st = np.asarray(bp)[keep], st[keep]
                 arr = np.empty((len(bp), 9), F32)
                 arr[:, :3] = bp
                 # candidates/confirmed: small faint dots; assigned/picked/failed: rings
@@ -97,7 +100,6 @@ class FrameBuilder:
                 arr[:, 4:8] = BELIEF_COLORS[st]
                 arr[:, 7] *= np.where(st >= 2, 1.0, np.where(st == 1, 0.3, 0.15))
                 arr[:, 8] = np.where(st >= 2, 1.0, 0.0)
-                arr = arr[st != 5]
                 fr.points = arr
         if pts:
             p = np.array(pts, F32)

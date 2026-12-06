@@ -15,8 +15,10 @@
   - tests/unit/robots/test_urdf.py, test_kinematics.py written.
   - tests/unit/robots/: test_urdf.py, test_kinematics.py, test_drone.py, test_ground.py, test_tool.py, test_perf.py (+ mockenv.py).
   - Fixed: URDF precision (10 sig. digits), drone yaw-state int dtype bug, ground roll sign, at_bin aligned to orchard env (bin pos = top centre, margin 0.3).
-- In progress: Simulation smoke run; docs/teams/robots.md.
-- Last test run: `python -m pytest -q tests/unit/robots -p no:cacheprovider` -> 97 passed in 2.9 s @ 2026-12-05T22:05
+  - Collision shape: ground robots = chain of k=ceil(2.5 L/W) cylinders (platform no longer jammed in lanes); platform collision height 1.85 m (masts excluded).
+  - control-classical requests (docs/teams/control_classical.md §5): state.last_pick dict + state.charging (RobotState, additive), charging at env.charging_stations(), arm_mounts now xyz+rpy, release semantics documented. Landed drones idle motors.
+- In progress: docs/teams/robots.md; 60 s Simulation smoke run.
+- Last test run: `python -m pytest -q tests/unit/robots -p no:cacheprovider` -> 99 passed in ~4-9 s @ 2026-12-05T22:12
 ## Next steps               (ordered; rewrite in place)
 1. Simulation smoke run of configs/scenarios/orchard_default.yaml with real robots.
 2. Write docs/teams/robots.md (design, params, sources, verification numbers, limitations).
@@ -38,3 +40,4 @@
 - 2026-12-05T20:54:50-05:00 — Parser, generator, URDFs, manipulator, collision, robot core, drone+ground dynamics written; smoke tests ok. Now perf + tests.
 - 2026-12-05T22:02:27 — numba kernels for drone + arms; perf target met. Wrote test_urdf.py, test_kinematics.py.
 - 2026-12-05T22:05:56 — all robot unit tests written & passing (97); integration with orchard env checked (drive in lane, pick protocol -> out_of_reach as expected).
+- 2026-12-05T22:12:32 — Simulation (orchard_default) runs end-to-end with all 8 robots; fixed platform spawn jam, roll sign, landed power; implemented control-classical contract requests.

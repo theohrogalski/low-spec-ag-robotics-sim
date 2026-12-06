@@ -71,6 +71,9 @@ class RobotState:
     distance_travelled: float = 0.0
     status: str = "idle"          # free text from brain (shown in GUI)
     last_tool_status: str = ""    # PickOutcome.status of the last env.interact call ('' if none)
+    last_pick: dict | None = None # last pick outcome: {'t','phase','fruit_id','ok','status',
+                                  #  'applied_force','bruise_added','blocked_by','knocked_off','detail'}
+    charging: bool = False        # True while docked at a charging station and charging
 
 
 @dataclass

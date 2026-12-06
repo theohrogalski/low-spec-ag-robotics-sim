@@ -154,3 +154,38 @@ def test_estop_freezes_arm_and_base():
     ticks([r], env, 50)
     np.testing.assert_array_equal(r.state.joint_pos, q0)
     assert r.state.pose.x == 0.0
+
+
+def test_last_pick_published_on_state():
+    r, env, p = setup_ground()
+    assert r.state.last_pick is None
+    pick(r, env, 0, p)
+    lp = r.state.last_pick
+    assert lp["phase"] == "detach" and lp["fruit_id"] == 0 and lp["status"] == "detached" and lp["ok"]
+    assert set(lp) >= {"t", "applied_force", "bruise_added", "blocked_by", "knocked_off", "detail"}
+
+
+def test_charging_at_station():
+    st = {"id": 0, "pos": (0.3, 0.0, 0.0), "radius": 1.0, "kinds": ["small_4w", "drone"], "power_w": 800.0}
+    env = MockEnv(stations=[st])
+    r = make_robot("small_4w_arm", "h", 0)
+    cap = 3600.0 * r.spec.battery_wh
+    r._stored_j = 0.5 * cap
+    r.apply_command(Command(stop=True))
+    ticks([r], env, 100)                                   # 1 s
+    P_in = min(800.0, r.spec.battery_wh) * 0.9 - r.power_w
+    assert r.state.charging
+    assert abs(r.state.battery - (0.5 + P_in * 1.0 / cap)) < 1e-9
+    assert any(e["type"] == "charging_started" for e in env.events)
+    # moving -> no charging; wrong kind -> no charging
+    r.apply_command(Command(twist=Twist(vx=0.5)))
+    ticks([r], env, 20)
+    assert not r.state.charging
+    t = make_robot("tank_arm", "t", 1, {"pose": (0.3, 0, 0, 0, 0, 0)})
+    t._stored_j = 0.5 * 3600 * t.spec.battery_wh
+    ticks([t], env, 10)
+    assert not t.state.charging and t.state.battery < 0.5
+    # drone: only when landed, battery never exceeds 1
+    d = make_robot("drone_scout", "d", 2, {"pose": (0.3, 0, 0.0, 0, 0, 0)})
+    ticks([d], MockEnv(stations=[st]), 300)
+    assert d.landed and d.state.charging and d.state.battery == 1.0
