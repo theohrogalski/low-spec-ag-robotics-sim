@@ -122,17 +122,25 @@ class GroundVehicle(URDFRobot):
         self.x, self.y, self.yaw, self.z, self.roll, self.pitch = nx, ny, nyaw, nz, nroll, npitch
         self.vx, self.vy, self.wz = vx, vy, wz
         st.pose = Pose(nx, ny, nz, nroll, npitch, nyaw)
+        R = st.pose.rotation_matrix()
+        # body angular velocity = vee(log(R_prev^T R)) / dt. (Euler-angle rates
+        # (droll, dpitch, dyaw) are NOT body rates once roll/pitch != 0: spinning
+        # on rough ground leaks -sin(pitch) dyaw into wx, which corrupted the EKF.)
+        Rp = self._Rbase
+        if Rp is None or droll == 0.0 and dpitch == 0.0 and self.roll == 0.0 and self.pitch == 0.0:
+            om = (droll, dpitch, wz)
+        else:
+            om = _body_rate(Rp, R, dt)
         tw = st.twist
-        tw.vx, tw.vy, tw.vz, tw.wx, tw.wy, tw.wz = vx, vy, 0.0, droll, dpitch, wz
+        tw.vx, tw.vy, tw.vz, tw.wx, tw.wy, tw.wz = vx, vy, 0.0, om[0], om[1], om[2]
         # world horizontal velocity -> acceleration (includes centripetal)
         vwx = cny * vx - sny * vy
         vwy = sny * vx + cny * vy
         ax, ay = (vwx - self._vw[0]) / dt, (vwy - self._vw[1]) / dt
         self._vw = (vwx, vwy)
-        R = st.pose.rotation_matrix()
         self._Rbase = R
         st.accel_body = R.T @ np.array([ax, ay, G])
-        st.omega_body = np.array([droll, dpitch, wz])
+        st.omega_body = np.array([om[0], om[1], om[2]], float)
         st.distance_travelled += dist
         # wheel spin for rendering
         self.wheel_angle = (self.wheel_angle + self.wheel_speeds * dt) % (2 * math.pi * 1e3)
@@ -254,3 +262,12 @@ class TransportCart(SkidSteer):
 class Large4WPlatform(Ackermann):
     """~800 kg Ackermann harvest platform with two cartesian arms and a 1000-fruit onboard bin."""
     TYPE = "large_4w_platform"
+
+
+def _body_rate(R0: np.ndarray, R1: np.ndarray, dt: float) -> tuple:
+    """Constant body angular velocity taking R0 to R1 in dt: vee(log(R0^T R1)) / dt."""
+    D = R0.T @ R1
+    c = max(-1.0, min(1.0, 0.5 * (D[0, 0] + D[1, 1] + D[2, 2] - 1.0)))
+    th = math.acos(c)
+    k = 0.5 if th < 1e-6 else 0.5 * th / math.sin(th)
+    return (k * (D[2, 1] - D[1, 2]) / dt, k * (D[0, 2] - D[2, 0]) / dt, k * (D[1, 0] - D[0, 1]) / dt)

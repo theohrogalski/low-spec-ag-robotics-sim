@@ -313,11 +313,9 @@ The offline bench (`python -m agsim.control.llm.bench --backend mock --n 20`) ga
 0.1 ms per decision, malformed rate 0.
 
 ## 5. Known limitations / open issues
-* **Full-`Simulation` smoke run.** Setup: 2×4-tree orchard, all 8 robots on `llm` + mock, 150 s of
-  sim time. It runs without errors in 240 s of wall time: 75 decisions per robot, 0 validator
-  rejections, 0 fallbacks. However, it harvested 0 fruit, with 2 of 9 scout tasks done and 10 tasks
-  failed. This has not yet been compared with the `fsm` baseline, so the cause (mock policy or
-  skills) is still open.
+* **Harvest in the full `Simulation`** depends on the shared pick path (skills, robots, world).
+  As of 2026-12-06 `fsm` also harvests 0 on `small_test`; agent A is fixing it. The LLM brains run
+  cleanly there (see section 7) and make the same skill choices as `fsm`.
 * **No real model was exercised.** There was no API key, no Ollama server and no transformers.
   Request shapes are verified against fakes; prompt quality with real models (especially small open
   models) is unmeasured. Use the bench tool.
@@ -327,6 +325,8 @@ The offline bench (`python -m agsim.control.llm.bench --backend mock --n 20`) ga
   precondition changed. Skills fail safely in that case.
 * The allocator runs synchronously inside `coordinator.update`; a slow backend stalls the sim for
   that round. Use `reuse_if_unchanged`, a fast model, or mock.
+* The hybrid `llm` decider emits no `thought`/`tool_call` events unless the brain is a
+  `SkillBrain`; it is always one in practice (hybrid, rl, diffusion).
 * `hf_local` native-template detection is heuristic (`"tools"` in the template).
 * GBNF grammar generation from the schema is not implemented: `mode: grammar` takes a user-supplied
   grammar. Prefer `response_format` or `json_schema` on llama.cpp.
@@ -339,3 +339,42 @@ The offline bench (`python -m agsim.control.llm.bench --backend mock --n 20`) ga
 * GUI: `brain.trace[-20:]` entries contain `prompt`, `calls`, `text`, `latency_s`, `usage`,
   `fallback`, `malformed` and `rejections`. `brain.status_text` shows `llm/<backend>: <skill>`,
   plus `(thinking)` while a decision is in flight and `[autopilot]` when the mock policy decided.
+
+## 7. Integration with the real simulator (2026-12-06, agent B)
+Reviewed against `agsim/core/sim.py` and `agsim/control/skills.py`/`executive.py`. Fixed:
+
+| gap | fix |
+|---|---|
+| `fruit_picked`/`fruit_lost` had no `belief_id`, so the `BeliefManager` never marked fruit PICKED and the coordinator re-assigned them | per-fruit events with `belief_id`/`fruit_id` (pick_fruit, and every `pick_visible` detail), the same contract as the classical executive |
+| every skill call was attributed to `tasks[0]`, including unload/recharge | `task_for_call()`: pick_fruit → the task listing that belief id; scan_tree/pick_visible → the task on that tree and side; others → the first task of a matching kind; else -1 |
+| skills were built with `cls(ctx={home})` | `make_skill(name, params, spec, ctx)` with `skill_ctx` + `recharge_soc` (capability check included) |
+| mock: `scout_tree` with `side: 0` scanned one side only | scans +1, then -1, then `done_with_task` |
+| mock: opportunistic picks took the nearest track of any status | `confirmed` first, then `candidate`, then `failed` |
+| unavailable backends (no key, no server) failed at every decision | `backend.probe()` at construction (no model call): anthropic = SDK plus a resolved credential; ollama = host plus pulled model; openai_compat = `GET /models`; hf_local = deps. `if_unavailable: mock` (default) swaps to mock with **one log line**; `keep` keeps the old per-decision fallback; `error` raises |
+
+**Hybrid LLM decider.** `agsim/control/llm/decider.py` adds `brain: {type: hybrid, decider: {type: llm, backend: ...}}`.
+The LLM picks the next skill, and the classical `SkillBrain` runs it with the same monitors,
+held-fruit pre-emption guard, drone idle hover, fruit events and task bookkeeping as fsm/bt. This
+makes "LLM vs FSM as the decision layer" an apples-to-apples comparison. It also works with
+learned controllers: `{type: rl, decider: llm}` uses PPO for the grasp and the LLM for the plan.
+Hot-swap with `brain.set_decider(...)`. `collect_llm_metrics(sim)` includes these deciders.
+A `vla` decider (the TinyVLA skill head) is registered as well.
+
+**Mixed fleet.** `configs/scenarios/mixed_brains.yaml` puts Claude on one harvester, Ollama Qwen on
+another (with a vLLM/llama.cpp alternative), the VLA on a picker drone and fsm on the rest. It runs
+offline; verified for 40 s, where both LLM robots switched to mock with a log line:
+```
+[agsim.llm] robot harvester_claude_0: LLM backend 'anthropic:claude-opus-5-5' unavailable -> using offline MOCK policy instead. Reason: no Claude credentials (run `ant auth login` or set ANTHROPIC_API_KEY)
+```
+The header comments of that file give the exact commands for each real backend.
+
+**Tests.** `tests/unit/control_agentic/test_sim_integration.py` checks:
+* task attribution;
+* belief-id events and task closure with the real skills on the classical harness;
+* hybrid and rl + `llm` decider closed loops (2 picks, exactly one `task_done`, planner events);
+* hot swap fsm → llm;
+* a real `Simulation(small_test)` with all robots on llm/mock (≥2 decisions, 0 rejections, 0 backend errors);
+* mock choices on **real observations**: scout task → `scan_tree(tree, +1)`; harvest_fruit → `pick_fruit(nearest listed belief id)`; payload full → `unload`; battery 0.1 → `recharge`; harvest_tree_side → `pick_visible`.
+
+`test_open_backends.py` adds the probe and up-front-fallback tests. Last run: 293 + 10 passed.
+

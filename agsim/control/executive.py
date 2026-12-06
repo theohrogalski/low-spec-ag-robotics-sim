@@ -281,6 +281,11 @@ class SkillBrain(Brain):
         self.decider.reset(obs, self.mem)
         self._reset_done = True
 
+    def close(self) -> None:
+        c = getattr(self.decider, "close", None)          # e.g. LLM decider worker thread / backend
+        if c is not None:
+            c()
+
     def skill_ctx(self) -> dict:
         ctx = dict(self.cfg.get("skill_ctx", {}) or {})
         ctx["home"] = self.mem.home
@@ -315,6 +320,11 @@ class SkillBrain(Brain):
         self.mem.t = obs.t
         self._monitors(obs)
         want = self.decider.decide(obs, self.mem)
+        pend = getattr(self.decider, "pending_events", None)   # planner events (LLM thoughts, tool calls)
+        if pend:
+            for kind, tid, data in pend:
+                self.emit(obs, kind, tid, **data)
+            pend.clear()
         if self.current is not None and want != self.current_call and not self._non_preemptible(obs):
             self._halt(obs)
         if self.current is None and want is not None:
@@ -329,6 +339,7 @@ class SkillBrain(Brain):
             self.current.result = {"reason": f"exception: {type(e).__name__}: {e}"}
             cmd = self._idle_cmd(obs)
         self.status_text = f"{self.decider.status_text} {self.current_call} [{getattr(self.current, 'phase', '')}]"
+        self._drain_fruit_results(obs)
         if self.current.status != SkillStatus.RUNNING:
             self._finish(obs)
         return cmd
@@ -357,7 +368,19 @@ class SkillBrain(Brain):
         if sk.status != SkillStatus.RUNNING:
             self._finish(obs)
 
+    def _drain_fruit_results(self, obs):
+        """Composite skills (pick_visible) report each finished pick at once, so
+        fruit_picked / fruit_lost events are timely and survive pre-emption/timeouts."""
+        sk = self.current
+        fr = getattr(sk, "fruit_results", None) if sk is not None else None
+        if fr:
+            for res in fr:
+                self._fruit_event(obs, self.current_call.task_id, res)
+            fr.clear()
+            sk._fruit_events_drained = True
+
     def _halt(self, obs):
+        self._drain_fruit_results(obs)
         sk, call = self.current, self.current_call
         try:
             sk.halt(obs)
@@ -370,7 +393,9 @@ class SkillBrain(Brain):
     def _finish(self, obs):
         sk, call = self.current, self.current_call
         self.current, self.current_call = None, None
+        self._last_drained = bool(getattr(sk, "_fruit_events_drained", False))
         self._record(obs, call, sk.status, dict(sk.result))
+        self._last_drained = False
 
     # ---------------------------------------------------------------- results -> events
     def _record(self, obs, call: SkillCall, status: str, res: dict):
@@ -382,7 +407,7 @@ class SkillBrain(Brain):
         # fruit events
         if call.name == "pick_fruit":
             self._fruit_event(obs, call.task_id, res)
-        elif call.name == "pick_visible":
+        elif call.name == "pick_visible" and not getattr(self, "_last_drained", False):
             for bid, reason in res.get("details", []):
                 self._fruit_event(obs, call.task_id, {"picked": reason == "ok", "belief_id": bid, "reason": reason})
         if call.tag == "unload" and not ok:

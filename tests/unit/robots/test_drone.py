@@ -175,3 +175,42 @@ def test_gimbal_keeps_camera_level():
     T = r.link_transforms()["camera_link"]
     # camera x axis horizontal (default gimbal pitch 0) and camera y axis horizontal (no roll)
     assert abs(T[2, 0]) < 1e-6 and abs(T[2, 1]) < 1e-6
+
+
+@pytest.mark.parametrize("name", ["drone_scout", "drone_picker"])
+def test_twist_linear_is_body_frame(name):
+    """REP-103: state.twist linear velocity is expressed in base_link (body) frame:
+    twist_lin == R^T v_world. Fly north (world +y) with yaw pi/2 -> body vx ~ +speed."""
+    r, env = fly(name)
+    for k in range(600):
+        if k % 5 == 0:   # 20 Hz yaw P-loop to pi/2 while flying world +y
+            r.apply_command(Command(twist=Twist(vy=2.0, wz=float(np.clip(1.0 * (math.pi / 2 - r.state.pose.yaw),
+                                                                           -1.0, 1.0)))))
+        r.step(DT, env)
+    R = r.state.pose.rotation_matrix()
+    tw = r.state.twist
+    np.testing.assert_allclose([tw.vx, tw.vy, tw.vz], R.T @ r.v, atol=1e-9)
+    assert abs(r.state.pose.yaw - math.pi / 2) < 0.1
+    assert tw.vx > 1.5 and abs(tw.vy) < 0.3
+
+
+@pytest.mark.parametrize("name", ["drone_scout", "drone_picker"])
+def test_outer_yaw_loop_stable(name):
+    """Regression (2026-12-06): with a 0.5 rad yaw set-point anti-windup the picker's
+    yaw (yaw-last allocation saturates) overshot ~80 % and a 20 Hz outer yaw P-loop
+    (k = 1 .. 1.5, as used by goto/pick skills) limit-cycled +-0.6 rad, so drones never
+    settled on scan/pick poses. Now: no limit cycle, overshoot < 0.05 rad."""
+    for k in (1.0, 1.5):
+        r, env = fly(name, z=3.0)
+        run(r, env, 100, Command())
+        ys = []
+        for i in range(800):
+            if i % 5 == 0:
+                e = math.remainder(1.5 - r.state.pose.yaw, 2 * math.pi)
+                r.apply_command(Command(twist=Twist(wz=float(np.clip(k * e, -r.spec.max_yaw_rate,
+                                                                    r.spec.max_yaw_rate)))))
+            r.step(DT, env)
+            ys.append(r.state.pose.yaw)
+        ys = np.array(ys)
+        assert ys.max() - 1.5 < 0.05
+        assert np.ptp(ys[-200:]) < 0.02

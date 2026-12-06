@@ -1,32 +1,12 @@
 # ros work log
 ## Current state            (rewrite in place)
-- Done (files on disk):
-  - ros2_ws/src/agsim_interfaces (ament_cmake/rosidl): msgs FruitDetection(s), FruitBelief, HarvestTask, TaskArray,
-    RobotStatus, FleetStatus, HarvestEvent, FleetMetrics, RobotCommand, SafetyViolation(s); srvs SetBrain, SetAllocator,
-    ResetSim; action PickFruit. Built OK (45 s) with colcon --symlink-install.
-  - agsim/ros/__init__.py (ensure_interfaces(): imports agsim_interfaces from ros2_ws/install without sourcing overlay)
-  - agsim/ros/convert.py (all dataclass<->ROS converters, to_ros/from_ros dispatch, array.array fast paths, WGS84 ENU)
-  - agsim/ros/topics.py (topic regex -> type/QoS table), agsim/ros/bus.py (RosBus, @register("bus","ros"), attach(sim),
-    periodic clock/tf/status/metrics/belief/tasks/events/viz, estop watch, rate limits)
-  - agsim/ros/viz.py (MarkerArrays), agsim/ros/remote_brain.py (RemoteBrain "ros_remote" + BrainNode),
-    agsim/ros/fake_sim.py (FakeSimulation, brain "ros_demo_circle", URDFs in agsim/ros/data/),
-    agsim/ros/sim_node.py, agsim/ros/brain_node.py, agsim/ros/rviz_config.py
-  - ros2_ws/src/agsim_ros (ament_python: sim_node, brain_node wrappers; launch sim/distributed/record; rviz/agsim.rviz; config/safety.yaml)
-  - ros2_ws/src/agsim_safety (C++17: include/agsim_safety/safety_checker.hpp, src/safety_monitor.cpp, gtest test/test_safety_checker.cpp)
-- Build: `cd ros2_ws && colcon build --symlink-install` → 3 packages OK, 0 warnings (33 s incremental; agsim_safety first build ~4 min). Added msg Altitude (baro, sensors' AltitudeMsg).
-- gtest: `colcon test --packages-select agsim_safety` → 9/9 pass.
-- In progress: tests/unit/ros live tests (rosbus live, safety black-box, distributed).
-- Smoke test: FakeSimulation + RosBus, 5 s sim in 0.08-0.15 s wall, all topics published.
-- Real Simulation (agsim/core/sim.py) exists and already calls bus.attach/estopped/spin_once; cannot run yet:
-  world team's environment "orchard" not registered.
-- Last test run: `pytest tests/unit/ros` → 55 passed (convert roundtrip + topics)
+- (Continued by consolidated agent C, see docs/worklog/agent_interfaces.md.) ROS work COMPLETE as of 2026-12-06T03:14:56-05:00.
+- pose_est bug fixed (bus.estimator_readout) + test_bus_estimate.py; twist_cov converter; sim_node/launch default = REAL sim on small_test.
+- Live tests on real sim: test_real_sim_live.py, test_distributed.py::test_brain_node_drives_real_sim_robot. Safety black-box, rosbus live, rviz/launch tests.
+- Last test run: `pytest -q tests/unit/ros` -> 74 passed (46 s); `colcon build --symlink-install` OK; `colcon test` 14/0 failures.
+- Bench: scripts/bench_ros_bus.py (ros idle +7%, full +60%). Docs: docs/teams/ros.md.
 ## Next steps               (ordered; rewrite in place)
-1. Finish colcon build; fix errors; run colcon test (gtest) for agsim_safety.
-2. Write tests/unit/ros/: test_convert_roundtrip.py, test_topics.py, test_rosbus_live.py (subprocess rclpy subscriber,
-   /clock, throughput/latency), test_safety_blackbox.py (launch safety_monitor binary, publish FleetStatus), test_distributed.py.
-   ROS_DOMAIN_ID=77 etc. Keep <60 s/file.
-3. Add /viz/detections markers in RosBus (rviz config references it).
-4. docs/teams/ros.md with exact commands + verification results; contract requests.
+1. none (open: rviz2 visual check by a human on a display).
 ## Decisions & rationale    (append)
 - Wire type chosen by Python object type (convert.ros_type_for) with topic table as fallback for subscriptions; graph
   discovery for unknown topics — because sensor topic suffixes are owned by the sensors team.
@@ -47,3 +27,4 @@
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T20:54:50-05:00 — interfaces built; converters, RosBus, viz, remote brain, fake sim, sim/brain nodes, launch, rviz, C++ safety written; first full colcon build running.
 - 2026-12-05T22:02:34 — colcon build all OK; gtest 9/9; convert/topic tests 55 pass; AltitudeMsg + wrist_ft regex added after oracle test flagged them.
+- 2026-12-06T03:14:56-05:00 — (agent C) finished: real-sim live/distributed tests, pose_est fix, bus perf, docs/teams/ros.md.

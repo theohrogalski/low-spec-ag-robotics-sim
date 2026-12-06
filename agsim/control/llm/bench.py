@@ -50,10 +50,12 @@ def collect_llm_metrics(sim) -> dict:
     plus ``sim.metrics()`` harvest KPIs under ``'harvest'``."""
     groups: dict[str, dict] = {}
     for rid, b in getattr(sim, "brains", {}).items():
-        f = getattr(b, "llm_metrics", None)
+        f = getattr(b, "llm_metrics", None) or getattr(getattr(b, "decider", None), "llm_metrics", None)
         if f is None:
             continue
         m = f()
+        if not m:
+            continue
         key = f"{m['backend']}:{m['model']}"
         g = groups.setdefault(key, {"robots": [], "decisions": 0, "llm_calls": 0, "tool_calls": 0,
                                     "malformed_calls": 0, "validator_rejections": 0, "fallbacks": 0,

@@ -123,6 +123,14 @@ class VLADecider(LatchedDecider):
     def decide(self, obs, mem):
         if not self.brain.instruction(obs):
             return self.classical.decide(obs, mem)
+        if self._latched is None and (self.brain.model is None or latest_image(obs, self.brain.camera) is None):
+            # no camera image (cameras render only with sensors.camera.render_images: true) or no
+            # model: the classical FSM keeps the robot productive instead of idling forever
+            if not getattr(self, "_warned_noimg", False):
+                self._warned_noimg = True
+                warnings.warn(f"[vla] {obs.robot_id}: no camera image yet (enable "
+                              "sensors.camera.render_images) -> classical FSM decides meanwhile")
+            return self.classical.decide(obs, mem)
         return super().decide(obs, mem)
 
     def on_result(self, call, status, result, obs, mem):

@@ -174,8 +174,17 @@ def test_navsat_full_roundtrip_with_enu_recompute():
 def test_odometry():
     for _ in range(N_TRIALS):
         pose = np.concatenate([RNG.normal(size=3) * 10, RNG.uniform(-1.2, 1.2, 2), RNG.uniform(-3.1, 3.1, 1)])
-        m = OdometryMsg(hdr("odom"), "base_link", pose, RNG.normal(size=6), rand_cov(6))
-        assert_eq(m, roundtrip(m))
+        m = OdometryMsg(hdr("odom"), "base_link", pose, RNG.normal(size=6), rand_cov(6), rand_cov(6))
+        back = roundtrip(m)
+        assert_eq(m, back)
+        np.testing.assert_allclose(back.twist_cov, m.twist_cov)   # twist covariance carried too
+
+
+def test_altitude():
+    from agsim.sensors.msgs import AltitudeMsg
+    m = AltitudeMsg(hdr("base_link"), 12.34, 101178.5, 0.04)
+    back = roundtrip(m)
+    assert_eq(m, back, tol=1e-6)
 
 
 def test_battery_wrench():

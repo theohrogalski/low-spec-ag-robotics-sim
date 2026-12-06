@@ -48,6 +48,7 @@ other robots' footprint circles, inside ``env.bounds()``. Explicit poses via
 from __future__ import annotations
 
 import copy
+import dataclasses
 import importlib
 import inspect
 import time
@@ -284,7 +285,11 @@ class Simulation:
         cfg = self.cfg
         hub = self.rng_hub
         if self.env is None:
-            self.env = build("environment", cfg["environment"], rng_hub=hub)
+            ecfg = dict(cfg["environment"])
+            rc = (cfg.get("compute") or {}).get("raycaster")
+            if rc and "raycaster" not in ecfg:
+                ecfg["raycaster"] = rc       # fast raycaster for env.fruit_visibility
+            self.env = build("environment", ecfg, rng_hub=hub)
         else:
             self.env.rng_hub = hub
         self.robots, self.robot_by_id, self._entries = [], {}, {}
@@ -485,6 +490,9 @@ class Simulation:
             est, ad = self._make_estimator(r, p)
             self.estimators[r.id] = est
             self._est[r.id] = ad
+            for s in r.sensors.values():       # detections expressed with the ESTIMATED pose
+                if callable(getattr(s, "set_pose_provider", None)):
+                    s.set_pose_provider(lambda r=r, ad=ad: ad.pose(r))
         self.prior_map = {"lanes": env.lanes(), "trees": env.trees(), "bins": env.bins(),
                           "charging": env.charging_stations(), "bounds": env.bounds()}
         self.belief.set_trees(self.prior_map["trees"])
@@ -602,6 +610,12 @@ class Simulation:
                 bus.publish(f"/{rid}/{s.topic_suffix}", msg)
                 self._latest[rid][name] = msg
                 self._new[rid][name] = msg
+                extra = getattr(s, "extra_msgs", None)
+                if extra:                       # e.g. rgbd_camera depth on camera/depth
+                    for suffix, em in extra.items():
+                        bus.publish(f"/{rid}/{suffix}", em)
+                        self._latest[rid][suffix] = em
+                        self._new[rid][suffix] = em
                 ad = ad or self._est[rid]
                 ad.feed(t, name, msg, r)
                 if DetMsg is not None and isinstance(msg, DetMsg):
@@ -629,7 +643,7 @@ class Simulation:
                 continue
             if estop is not None and estop(rid):
                 cmd.stop = True
-            r.apply_command(cmd)
+            r.apply_command(_cmd_est_to_true(cmd, obs.pose_est, r.state.pose))
             self._new[rid] = {}
             if self.recorder is not None:
                 self.recorder.on_act(self, rid, obs, cmd)
@@ -964,6 +978,31 @@ class Simulation:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def _cmd_est_to_true(cmd, pose_est: Pose, pose_true: Pose):
+    """Brains work in their ESTIMATED map frame (obs.pose_est, obs.ee_pos and
+    detections are all expressed with the estimated pose). Arm targets are
+    executed relative to the robot base, so a world-frame ``ee_target`` /
+    ``pull_dir`` computed by the brain is mapped est-world -> base -> true-world:
+    p_true = T_true T_est^-1 p_est (the inverse of the obs.ee_pos mapping).
+    With a perfect estimate this is the identity. Returns the brain's command
+    unchanged or a shallow copy (the recorder keeps the brain-frame command)."""
+    if cmd.ee_target is None and cmd.pull_dir is None:
+        return cmd
+    if pose_est is None or (np.allclose(pose_est.position, pose_true.position, atol=1e-9)
+                            and abs(pose_est.yaw - pose_true.yaw) < 1e-9
+                            and abs(pose_est.roll - pose_true.roll) < 1e-9
+                            and abs(pose_est.pitch - pose_true.pitch) < 1e-9):
+        return cmd
+    cmd = dataclasses.replace(cmd)
+    if cmd.ee_target is not None:
+        rel = pose_est.inverse_transform_point(np.asarray(cmd.ee_target, float))
+        cmd.ee_target = pose_true.transform_point(rel)
+    if cmd.pull_dir is not None:
+        R = pose_true.rotation_matrix() @ pose_est.rotation_matrix().T
+        cmd.pull_dir = R @ np.asarray(cmd.pull_dir, float)
+    return cmd
 
 
 def _last_pick(robot):

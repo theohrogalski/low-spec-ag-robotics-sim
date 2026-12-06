@@ -17,6 +17,9 @@ except the base dynamics (``_reset_base`` / ``_step_base`` implemented by
 
 Tool protocol (per physics tick, driven by the *current* Command):
   tool None/'open', target_fruit>=0, nothing held -> phase 'approach'
+  (target_fruit < 0 = identity unknown to the brain: 'close' acts on the nearest on-tree
+   fruit within r_fruit + grasp_margin of the tcp, 'pull' on the held fruit, approach on the
+   nearest fruit within 0.3 m of ee_target.)
   tool 'close', target>=0, open    -> 'approach' until |ee - fruit| <= r_fruit + grasp_margin,
                                       then 'grasp'; ok -> tool_state 'closed', held_fruit=target
   tool 'pull',  closed on target   -> 'detach' (pull_dir default = away from stem anchor,
@@ -330,7 +333,16 @@ class URDFRobot(Robot):
         if st.held_fruit >= 0 and fid >= 0 and fid != st.held_fruit:
             return                       # busy with another fruit
         if fid < 0 or fid >= fr.n:
-            return
+            # brain does not know the fruit's identity (no detection matched it):
+            # the tool acts physically on whatever fruit is at / near the TCP.
+            if tool == "pull" and st.held_fruit >= 0:
+                fid = st.held_fruit
+            elif tool == "close" and st.tool_state == "open":
+                fid = self._fruit_at(env, st.ee_pos, float(self.params.get("grasp_margin", 0.03)))
+            elif tool is None and cmd.ee_target is not None and st.tool_state == "open":
+                fid = self._fruit_at(env, np.asarray(cmd.ee_target, float), 0.3)
+            if fid < 0:
+                return
         if tool == "pull":
             if st.tool_state == "closed" and st.held_fruit == fid:
                 pd = cmd.pull_dir
@@ -359,10 +371,28 @@ class URDFRobot(Robot):
                 out = self._interact(env, "grasp", fid)
                 if out.ok or out.status == "grasped":
                     st.tool_state, st.held_fruit = "closed", fid
+                else:
+                    # gripper/suction closed on nothing: one attempt per close, the
+                    # brain must 'open' before retrying (no per-tick re-rolls).
+                    st.tool_state, st.held_fruit = "closed", -1
             else:
                 self._interact(env, "approach", fid)
         elif tool is None and cmd.ee_target is not None:
             self._interact(env, "approach", fid)
+
+    def _fruit_at(self, env, p: np.ndarray, margin: float) -> int:
+        """Nearest ON_TREE fruit whose surface is within ``margin`` of point p, else -1."""
+        fr = env.fruits
+        near = env.fruits_near(p, margin + 0.1) if hasattr(env, "fruits_near") else np.arange(fr.n)
+        near = np.asarray(near, int)
+        if near.size == 0:
+            return -1
+        near = near[fr.state[near] == FruitState.ON_TREE]
+        if near.size == 0:
+            return -1
+        d = np.linalg.norm(fr.pos[near] - p, axis=1) - fr.radius[near]
+        k = int(np.argmin(d))
+        return int(near[k]) if d[k] <= margin else -1
 
     def _follow_held(self, env) -> None:
         """Detached fruit in the tool moves with the tcp (unless the env does it)."""

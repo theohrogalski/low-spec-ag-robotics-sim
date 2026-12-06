@@ -56,6 +56,15 @@ class HFLocalBackend(LLMBackend):
     def model(self) -> str:
         return str(self.cfg.get("model", DEFAULT_MODEL))
 
+    def probe(self) -> tuple[bool, str]:
+        if self._generate_fn is not None or self._model is not None:
+            return True, ""
+        import importlib.util
+        missing = [m for m in ("torch", "transformers") if importlib.util.find_spec(m) is None]
+        if missing:
+            return False, (f"hf_local needs {' + '.join(missing)}: `pip install -e .[llm-local]`")
+        return True, ""
+
     # ------------------------------------------------------------ loading
     def _load(self) -> None:
         if self._model is not None:

@@ -73,6 +73,21 @@ class AnthropicBackend(LLMBackend):
                                                max_retries=int(self.cfg.get("max_retries", 2)))
         return self._client
 
+    def probe(self) -> tuple[bool, str]:
+        """SDK importable and *some* credential resolved (API key, auth token or an
+        ``ant auth login`` profile). No request is made; key values are never read."""
+        if self._client is not None:
+            return True, ""
+        try:
+            c = self.client
+        except BackendError as e:
+            return False, str(e)
+        except Exception as e:  # noqa: BLE001
+            return False, f"anthropic client: {type(e).__name__}: {e}"
+        if any(getattr(c, a, None) is not None for a in ("api_key", "auth_token", "credentials")):
+            return True, ""
+        return False, "no Claude credentials (run `ant auth login` or set ANTHROPIC_API_KEY)"
+
     def build_request(self, system: str, messages: list[dict], tools: list[dict]) -> dict:
         """kwargs for ``client.beta.messages.create`` (pure; unit-tested)."""
         kw: dict = {

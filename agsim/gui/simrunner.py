@@ -56,6 +56,27 @@ class SimRunner:
         if not self.threaded:
             self._drain()
 
+    @property
+    def bus(self):
+        return getattr(self.sim, "bus", None)
+
+    def call(self, name: str, *args) -> None:
+        """Run ``sim.<name>(*args)`` between steps (same API as ProcessRunner)."""
+        self.error = None
+        self.submit(lambda s: getattr(s, name)(*args))
+
+    def prewarm(self, seconds: float) -> list:
+        """Blocking: advance ``seconds`` sim-s; returns snapshots every 0.5 s (for chart history)."""
+        every = max(1, int(round(0.5 / self.dt)))
+        hist = []
+        with self._lock:
+            for i in range(int(seconds / self.dt)):
+                self.sim.step()
+                if i % every == 0:
+                    hist.append(self.sim.snapshot())
+        self._take_snapshot(force=True)
+        return hist
+
     def step_once(self, n: int = 1) -> None:
         self._single += n
         if not self.threaded:

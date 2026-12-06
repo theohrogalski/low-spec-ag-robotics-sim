@@ -293,8 +293,46 @@ def test_brain_with_ollama_server_down_falls_back():
     from agsim.control.brains.llm import LLMBrain
     from tests.unit.control_agentic.test_brain_e2e import SKILLS, SPEC, TASKS, reset_world, run
     reset_world(TASKS)
+    # if_unavailable: keep -> backend kept, every decision falls back to the mock policy
     b = LLMBrain({"backend": "ollama", "host": f"http://127.0.0.1:{free_port()}", "probe_timeout_s": 0.2,
-                  "sync": True, "decision_period": 1.0}, robot_id="h0", spec=SPEC, skills=SKILLS)
+                  "sync": True, "decision_period": 1.0, "if_unavailable": "keep"},
+                 robot_id="h0", spec=SPEC, skills=SKILLS)
     run(b, 3.0, [])
     assert b.trace[0]["fallback"] == "unavailable" and b.trace[0]["calls"]
     assert b.llm_metrics()["fallbacks"] >= 1
+
+
+def test_brain_unavailable_backend_swapped_to_mock_up_front():
+    """Default if_unavailable: mock -> probe at construction, one clear log line, mock backend."""
+    import logging
+    from agsim.control.brains import llm as llm_mod
+    from agsim.control.brains.llm import LLMBrain
+    from tests.unit.control_agentic.test_brain_e2e import SKILLS, SPEC, TASKS, reset_world, run
+    reset_world(TASKS)
+    records = []
+    h = logging.Handler(logging.WARNING)
+    h.emit = records.append                    # some pytest plugins turn propagation off
+    llm_mod.log.addHandler(h)
+    try:
+        b = LLMBrain({"backend": "ollama", "host": f"http://127.0.0.1:{free_port()}", "probe_timeout_s": 0.2,
+                      "sync": True, "decision_period": 1.0}, robot_id="h0", spec=SPEC, skills=SKILLS)
+    finally:
+        llm_mod.log.removeHandler(h)
+    lines = [r.getMessage() for r in records if "unavailable" in r.getMessage()]
+    assert len(lines) == 1 and "MOCK" in lines[0] and "ollama" in lines[0] and "ollama serve" in lines[0]
+    assert b.backend_name == "mock" and b.llm_metrics()["requested"].startswith("ollama")
+    run(b, 3.0, [])
+    assert b.trace and not b.trace[0]["fallback"] and "fallback from ollama" in b.status_text
+    with pytest.raises(RuntimeError):
+        LLMBrain({"backend": "ollama", "host": f"http://127.0.0.1:{free_port()}", "probe_timeout_s": 0.2,
+                  "if_unavailable": "error"}, robot_id="h0", spec=SPEC, skills=SKILLS)
+
+
+def test_probes_offline():
+    from agsim.control.llm.backends.anthropic_backend import AnthropicBackend
+    from agsim.control.llm.backends.hf_local import HFLocalBackend
+    from agsim.control.llm.backends.openai_compat import OpenAICompatBackend
+    ok, why = OpenAICompatBackend({"base_url": f"http://127.0.0.1:{free_port()}/v1", "probe_timeout_s": 0.2}).probe()
+    assert not ok and "not reachable" in why
+    assert HFLocalBackend({}, generate_fn=lambda *a, **k: "").probe() == (True, "")
+    assert AnthropicBackend({}, client=object()).probe() == (True, "")      # injected client

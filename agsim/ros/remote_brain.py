@@ -228,13 +228,20 @@ class BrainNode:
         for ev in self.brain.outbox:
             self.bus.publish_ros(f"/{self.rid}/brain_events", C.event_to_ros(ev))
         self.brain.outbox.clear()
-        if self.brain.status_text != getattr(self, "_last_status", None):
+        # on change, and re-sent every sim second: the first one can be lost to a discovery race
+        if (self.brain.status_text != getattr(self, "_last_status", None)
+                or obs.t - getattr(self, "_last_status_t", -1e18) >= 1.0):
             self._last_status = self.brain.status_text
+            self._last_status_t = obs.t
             self.bus.publish_ros(f"/{self.rid}/brain_events", C.event_to_ros(
                 BrainEvent(obs.t, self.rid, "status", -1, {"text": self.brain.status_text})))
 
     def spin(self, duration: float | None = None) -> None:
         end = None if duration is None else time.perf_counter() + duration
         import rclpy
-        while rclpy.ok(context=self.bus.node.context) and (end is None or time.perf_counter() < end):
-            self.bus.executor.spin_once(timeout_sec=0.05)
+        from rclpy.executors import ExternalShutdownException
+        try:
+            while rclpy.ok(context=self.bus.node.context) and (end is None or time.perf_counter() < end):
+                self.bus.executor.spin_once(timeout_sec=0.05)
+        except ExternalShutdownException:      # SIGINT/SIGTERM: rclpy's signal handler shut down
+            pass

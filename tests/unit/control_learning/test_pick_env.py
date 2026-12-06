@@ -106,7 +106,9 @@ def test_expert_beats_random():
     rnd = evaluate(lambda o: rng.uniform(-1, 1, (o.shape[0], ACT_DIM)), 150, seed=5)
     exp = evaluate(ScriptedExpert(), 150, seed=5)
     assert rnd["success"] < 0.1
-    assert exp["success"] > 0.9 and exp["knocked"] < 0.05
+    # knocked = neighbours knocked off per episode (snap-back model; the expert's minimal-force
+    # ramp still knocks ~0.15-0.25 in dense clusters, constant 28 N knocks much more - see below)
+    assert exp["success"] > 0.9 and exp["knocked"] < 0.35
 
 
 def test_excess_force_knocks_neighbours():

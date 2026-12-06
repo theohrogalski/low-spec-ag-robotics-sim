@@ -397,7 +397,7 @@ class Dashboard:
         ch, bi = imgui.combo("##brain", bi, items)
         if ch and items[bi] != cur:
             name = items[bi]
-            app.runner.submit(lambda s, rid=r["id"], n=name: s.set_brain(rid, n))
+            app.runner.call("set_brain", r["id"], name)
             self.toast(f"{r['id']}: brain -> {name}")
         if imgui.is_item_hovered():
             imgui.set_tooltip("Hot-swap this robot's brain (sim.set_brain)")
@@ -614,7 +614,7 @@ class Dashboard:
         rid = rs[sel]["id"]
         robot = app.sim.robots[sel] if sel < len(app.sim.robots) else None
         imgui.text(f"{fa.ICON_FA_SATELLITE_DISH}  {rid}")
-        bus = getattr(app.sim, "bus", None)
+        bus = app.bus
         if robot is None or bus is None:
             return
         msgs = {}
@@ -749,7 +749,7 @@ class Dashboard:
         if ch:
             name = al[ai]
             app.allocator = name
-            app.runner.submit(lambda s, n=name: s.set_allocator(n))
+            app.runner.call("set_allocator", name)
             self.toast(f"allocator -> {name}")
         imgui.separator()
         imgui.text_colored(V4(*theme.MUTED), "SIMULATION")

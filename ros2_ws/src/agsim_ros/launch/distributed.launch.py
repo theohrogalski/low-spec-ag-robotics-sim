@@ -1,7 +1,7 @@
 """Distributed AgSim: sim_node + one brain_node per robot in ``brains`` (each its own process).
 
 ros2 launch agsim_ros distributed.launch.py brains:=harvester_0,scout_0 [brain_type:=fsm]
-    [scenario:=...] [sim_impl:=auto|fake] [rviz:=false] [safety:=true] [lockstep:=false]
+    [scenario:=...] [sim_impl:=real|auto|fake] [rviz:=false] [safety:=true] [lockstep:=false]
 If ``brains`` is empty every robot of the scenario gets an external brain.
 """
 import os
@@ -17,7 +17,7 @@ from launch.substitutions import LaunchConfiguration as LC  # noqa: E402
 import _common as C  # noqa: E402
 
 ARGS = {"brains": "", "brain_type": "fsm", "scenario": C.DEFAULT_SCENARIO, "overrides": "",
-        "sim_impl": "auto", "fake_robots": "", "rviz": "false", "safety": "true",
+        "sim_impl": "real", "fake_robots": "", "rviz": "false", "safety": "true",
         "lockstep": "false", "realtime_factor": "1.0", "duration": "0.0", "record": "false"}
 
 

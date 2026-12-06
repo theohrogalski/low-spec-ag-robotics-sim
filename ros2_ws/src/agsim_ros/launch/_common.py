@@ -10,7 +10,7 @@ if not os.path.isdir(os.path.join(ROOT, "agsim")):
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 VENV_PY = os.path.join(ROOT, ".venv", "bin", "python")
-DEFAULT_SCENARIO = os.path.join(ROOT, "configs", "scenarios", "orchard_default.yaml")
+DEFAULT_SCENARIO = os.path.join(ROOT, "configs", "scenarios", "small_test.yaml")
 FAKE_ROBOTS = [{"id": "drone_0", "kind": "drone", "pose": [0, 0, 3, 0]},
                {"id": "ground_0", "kind": "small_4w", "pose": [0, 2, 0, 0]}]
 

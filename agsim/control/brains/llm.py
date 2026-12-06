@@ -44,7 +44,10 @@ Config (defaults)::
     keep_recent: 16
     nearby_radius: 8.0          # m, fruit summary in state
     max_tasks_in_state: 5
-    fallback: mock              # mock | none
+    fallback: mock              # mock | none   (per decision, on backend errors)
+    if_unavailable: mock        # mock: probe the backend at construction (credentials / server /
+                                #   dependency; no model call) and switch to the mock policy with a
+                                #   log line if it cannot work here | keep | error
     max_consecutive_failures: 3
     failure_cooldown_s: 20.0
     low_battery: 0.2
@@ -110,6 +113,12 @@ class LLMBrain(Brain):
                 bcfg[k] = c[k]
         self.backend_cfg = bcfg
         self.backend = backend if backend is not None else build("llm_backend", bcfg)
+        self.requested_backend = f"{getattr(self.backend, 'name', bcfg.get('type', '?'))}:" \
+                                 f"{getattr(self.backend, 'model', '')}"
+        self.unavailable_reason = ""
+        if backend is None and str(c.get("if_unavailable", "mock")) != "keep" and \
+                getattr(self.backend, "name", "") not in ("mock", "scripted"):
+            self._probe_or_fallback(bcfg)
         self.backend_name = getattr(self.backend, "name", bcfg.get("type", "?"))
         self.decision_period = float(c.get("decision_period", 2.0))
         self.sync = bool(c.get("sync", self.backend_name in ("mock", "scripted")))
@@ -132,6 +141,28 @@ class LLMBrain(Brain):
         self._future: Future | None = None
         self._lock = threading.Lock()
         self._reset_state()
+
+    def _probe_or_fallback(self, bcfg: dict) -> None:
+        """Backend can't work here (no credentials / server / dependency) -> mock policy,
+        with one clear log line. ``if_unavailable: keep`` disables this (per-decision
+        fallback still applies); ``if_unavailable: error`` raises instead."""
+        try:
+            ok, why = self.backend.probe()
+        except Exception as e:  # noqa: BLE001
+            ok, why = False, f"probe failed: {type(e).__name__}: {e}"
+        if ok:
+            return
+        self.unavailable_reason = why
+        msg = (f"[agsim.llm] robot {self.robot_id or '?'}: LLM backend '{self.requested_backend}' unavailable "
+               f"-> using offline MOCK policy instead. Reason: {why}")
+        if str(self.cfg.get("if_unavailable", "mock")) == "error":
+            raise RuntimeError(msg)
+        log.warning(msg)
+        try:
+            self.backend.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self.backend = build("llm_backend", {"type": "mock"})
 
     # ------------------------------------------------------------ lifecycle
     def _reset_state(self) -> None:
@@ -247,16 +278,44 @@ class LLMBrain(Brain):
         self._last_skill = {"name": meta.get("name"), "params": meta.get("params"), "task_id": meta.get("task_id", -1),
                             "status": status, "result": _jsonable(res), "t_end": _r(obs.t, 1)}
         name = meta.get("name")
-        if name in ("pick_fruit", "pick_visible"):
+        tid = meta.get("task_id", -1)
+        # per-fruit events with belief ids (same contract as the classical executive), so the
+        # BeliefManager marks fruit picked / lost and the coordinator stops re-assigning them
+        if name == "pick_fruit":
+            self._fruit_event(obs, tid, name, res, status)
+        elif name == "pick_visible":
+            details = res.get("details") or []
+            for d in details:
+                try:
+                    bid, reason = d
+                except (TypeError, ValueError):
+                    continue
+                self._fruit_event(obs, tid, name, {"picked": reason == "ok", "belief_id": bid, "reason": reason},
+                                  status)
             picked = res.get("picked")
-            n = int(picked) if isinstance(picked, (int, np.integer)) and not isinstance(picked, bool) else (
-                len(picked) if isinstance(picked, (list, tuple)) else int(status == SkillStatus.SUCCESS))
-            if n > 0:
-                self.emit(obs, "fruit_picked", meta.get("task_id", -1), n=n, skill=name, result=_jsonable(res))
-            if res.get("reason") == "knocked_off":
-                self.emit(obs, "fruit_lost", meta.get("task_id", -1), skill=name, result=_jsonable(res))
+            n = int(picked) if isinstance(picked, (int, np.integer)) and not isinstance(picked, bool) else 0
+            n_ev = sum(1 for d in details if isinstance(d, (list, tuple)) and len(d) == 2 and d[1] == "ok")
+            if n > n_ev:                    # picks the skill could not attribute to a belief id
+                self.emit(obs, "fruit_picked", tid, n=n - n_ev, skill=name, belief_id=-1)
         self.stats["skills_" + status] += 1
         self._skill, self._skill_meta = None, None
+
+    def _fruit_event(self, obs: Observation, tid: int, skill: str, res: dict, status: str) -> None:
+        bid = res.get("belief_id", -1)
+        bid = int(bid) if isinstance(bid, (int, np.integer, float)) else -1
+        if res.get("picked") is True or (res.get("picked") is None and status == SkillStatus.SUCCESS
+                                         and res.get("reason", "ok") == "ok"):
+            self.emit(obs, "fruit_picked", tid, n=1, skill=skill, belief_id=bid,
+                      fruit_id=int(res.get("fruit_id", -1) if isinstance(res.get("fruit_id", -1),
+                                                                         (int, np.integer)) else -1))
+        elif res.get("reason") in ("slipped", "knocked_off", "missing"):
+            self.emit(obs, "fruit_lost", tid, skill=skill, belief_id=bid, reason=res.get("reason"))
+
+    def skill_ctx(self) -> dict:
+        ctx = dict(self.cfg.get("skill_ctx", {}) or {})
+        ctx["home"] = self._home
+        ctx.setdefault("recharge_soc", float(self.cfg.get("recharge_soc", 0.95)))
+        return ctx
 
     def _start_skill(self, obs: Observation, name: str, params: dict, task_id: int) -> bool:
         if self._skill is not None:
@@ -273,7 +332,8 @@ class LLMBrain(Brain):
         try:
             cls = self.skills[name]
             if hasattr(cls, "supports"):          # agsim.control.skills.BaseSkill: takes ctx
-                sk = cls(ctx={"home": self._home}, **params)
+                from agsim.control.skills import make_skill
+                sk = make_skill(name, params, spec=obs.spec or self.spec, ctx=self.skill_ctx(), skills=self.skills)
             else:
                 sk = cls(**params)
             sk.start(obs)
@@ -372,7 +432,7 @@ class LLMBrain(Brain):
                 dec.rejections += 1
                 return ToolOutcome(f"only one action skill per turn; '{dec.skill[0]}' was already accepted",
                                    is_error=True)
-            task_id = view.tasks[0]["id"] if view.tasks else -1
+            task_id = task_for_call(name, p, view.tasks)
             dec.skill = (name, dict(p), task_id)
             return ToolOutcome(json.dumps({"accepted": True, "skill": name, "task_id": task_id,
                                            "note": "starts now; outcome will be reported as last_skill"}),
@@ -405,6 +465,14 @@ class LLMBrain(Brain):
 
     # ------------------------------------------------------------ apply (main thread)
     def _apply(self, obs: Observation, dec: _Decision) -> bool:
+        self._account(obs, dec)
+        if dec.skill is not None:
+            name, params, task_id = dec.skill
+            return self._start_skill(obs, name, params, task_id)
+        return False
+
+    def _account(self, obs: Observation, dec: _Decision) -> None:
+        """Stats, events (tool_call, thought, task_done/failed, help) and trace of one decision."""
         rec = dec.record
         self.stats["decisions"] += 1
         self.stats["llm_calls"] += rec.llm_calls
@@ -442,10 +510,6 @@ class LLMBrain(Brain):
                            "fallback": dec.fallback, "error": rec.error[:300], "trimmed": rec.trimmed})
         if len(self.trace) > self.trace_len:
             del self.trace[:len(self.trace) - self.trace_len]
-        if dec.skill is not None:
-            name, params, task_id = dec.skill
-            return self._start_skill(obs, name, params, task_id)
-        return False
 
     # ------------------------------------------------------------ misc
     def _state_events(self, obs: Observation) -> None:
@@ -466,13 +530,15 @@ class LLMBrain(Brain):
         think = " (thinking)" if self._future is not None else ""
         last = self.trace[-1] if self.trace else None
         fb = " [autopilot]" if last and last.get("fallback") else ""
-        self.status_text = f"llm/{self.backend_name}: {s}{think}{fb}"
+        req = f" (fallback from {self.requested_backend})" if self.unavailable_reason else ""
+        self.status_text = f"llm/{self.backend_name}{req}: {s}{think}{fb}"
 
     def llm_metrics(self) -> dict:
         """Aggregates for benchmarking / sweeps (see agsim.control.llm.bench)."""
         s = self.stats
         lat = np.asarray(self._latencies) if self._latencies else np.zeros(0)
         return {"backend": self.backend_name, "model": getattr(self.backend, "model", ""),
+                "requested": self.requested_backend, "unavailable_reason": self.unavailable_reason,
                 "decisions": int(s["decisions"]), "llm_calls": int(s["llm_calls"]),
                 "tool_calls": int(s["tool_calls"]), "malformed_calls": int(s["malformed_calls"]),
                 "malformed_rate": float(s["malformed_calls"] / max(1, s["tool_calls"] + s["malformed_calls"]))
@@ -485,6 +551,35 @@ class LLMBrain(Brain):
                 "sim_latency_mean_s": float(np.mean(self._sim_latencies)) if self._sim_latencies else 0.0,
                 "skills_started": int(s["skills_started"]),
                 "tokens": {k: int(v) for k, v in self._usage.items()}}
+
+
+_TASK_SKILLS = {"goto": ("goto", "transport"), "scan_tree": ("scout_tree",),
+                "pick_visible": ("harvest_tree_side",), "pick_fruit": ("harvest_fruit",),
+                "unload": ("unload", "transport"), "recharge": ("recharge",)}
+
+
+def task_for_call(name: str, params: dict, tasks: list[dict]) -> int:
+    """Which open task (dicts from ``task_to_dict``, priority order) a skill call works on:
+    pick_fruit -> the task listing that belief id; scan_tree / pick_visible -> the task on
+    that tree (and side); other skills -> the first task of a matching kind; -1 if none
+    (e.g. an opportunistic unload / recharge / pick, which must not count against a task)."""
+    kinds = _TASK_SKILLS.get(name, ())
+    cands = [t for t in tasks or [] if t.get("kind") in kinds]
+    if not cands:
+        return -1
+    if name == "pick_fruit":
+        b = params.get("belief_id")
+        for t in cands:
+            if b in (t.get("fruit_ids") or []):
+                return int(t["id"])
+        return -1
+    if name in ("scan_tree", "pick_visible"):
+        for t in cands:
+            if int(t.get("tree_id", -2)) == int(params.get("tree_id", -1)) and \
+                    int(t.get("side", 0)) in (0, int(params.get("side", 0))):
+                return int(t["id"])
+        return -1
+    return int(cands[0]["id"])
 
 
 def _jsonable(x):
@@ -504,4 +599,7 @@ def _jsonable(x):
 
 
 # QUERY_NAMES re-exported for GUI tooltips
-__all__ = ["LLMBrain", "QUERY_NAMES"]
+__all__ = ["LLMBrain", "QUERY_NAMES", "task_for_call"]
+
+# registers the hybrid deciders 'llm' and 'vla' (brain: {type: hybrid, decider: llm})
+from agsim.control.llm import decider as _decider  # noqa: E402,F401

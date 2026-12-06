@@ -80,6 +80,11 @@ class LearnedPickBrain(SkillBrain):
             grasped = obs.tool_state == "holding" or int(obs.held_fruit) >= 0
             cmd = self.controller.command(obs.t, np.asarray(obs.ee_pos, float), fruit, grasped=grasped,
                                           base=cmd, fruit_vel=fv, neighbours=nbs)
+            if sk.phase == "servo" and not grasped and cmd.tool in ("close", "pull"):
+                # keep the skill's phase machine in sync: the learned policy steers the ee in
+                # servo, the gripper closes only once the skill has switched to 'grasp'
+                # (otherwise grasp+detach happen unseen and the skill reports knocked_off).
+                cmd.tool, cmd.pull_force = "open", 0.0
             self.n_override_ticks += 1
             self.status_text = f"{self.policy_kind}:{sk.phase} " + self.status_text
             self.trace.append({"t": obs.t, "policy": self.policy_kind, "phase": sk.phase, "tool": cmd.tool,

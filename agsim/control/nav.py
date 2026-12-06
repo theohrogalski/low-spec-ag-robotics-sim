@@ -580,7 +580,8 @@ def plan_drone_route(mv: MapView, start, goal, safe_alt: float, inflate: float =
     g = np.asarray(goal, float).copy()
     zone_r = mv.tree_r + inflate
     if mv.tree_xy.shape[0] == 0 or segment_circles_clear(s[:2], g[:2], mv.tree_xy, zone_r) \
-            or (s[2] >= safe_alt - 1e-6 and g[2] >= safe_alt - 1e-6):
+            or (s[2] >= safe_alt - 1e-6 and g[2] >= safe_alt - 1e-6) \
+            or _aisle_move_clear(mv, s, g):
         return [DroneLeg(g, "direct", final_tol)]
     legs: list[DroneLeg] = []
     exy = s[:2]
@@ -601,6 +602,24 @@ def plan_drone_route(mv: MapView, start, goal, safe_alt: float, inflate: float =
     else:
         legs[-1].tol = final_tol
     return legs
+
+
+def _aisle_move_clear(mv: MapView, s, g, min_clear: float = 0.15, max_len: float = 4.0) -> bool:
+    """Short move inside one aisle that never gets closer to any canopy edge than
+    the closer of its two endpoints (both already occupied by the drone, e.g. the
+    viewpoints of a scan or a pick stand-off): fly it directly instead of the
+    egress/climb/cruise/descend detour (which cost ~13 s per 0.45 m scan step in
+    narrow v-trellis aisles where the whole aisle lies in the inflated zone)."""
+    a, b = np.asarray(s, float)[:2], np.asarray(g, float)[:2]
+    if np.linalg.norm(b - a) > max_len:
+        return False
+    c, r = mv.tree_xy, mv.tree_r
+    ends = min(float(np.min(np.linalg.norm(c - a, axis=1) - r)), float(np.min(np.linalg.norm(c - b, axis=1) - r)))
+    ab = b - a
+    L2 = float(ab @ ab)
+    t = np.clip((c - a) @ ab / L2, 0.0, 1.0) if L2 > 1e-12 else np.zeros(len(c))
+    path = float(np.min(np.linalg.norm(a + t[:, None] * ab - c, axis=1) - r))
+    return path >= min(ends, 10.0) - 0.05 and path >= min_clear
 
 
 def drone_velocity(pos: np.ndarray, target: np.ndarray, speed: float, gain: float = 1.2,

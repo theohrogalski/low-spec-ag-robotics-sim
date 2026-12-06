@@ -1,7 +1,7 @@
 """AgSim simulation on ROS 2.
 
 ros2 launch agsim_ros sim.launch.py [scenario:=<yaml>] [overrides:=a.b=1,c=2]
-    [sim_impl:=auto|real|fake] [rviz:=true] [safety:=true] [record:=false]
+    [sim_impl:=real|auto|fake] [rviz:=true] [safety:=true] [record:=false]
     [bag_dir:=runs/bags] [realtime_factor:=1.0] [duration:=0] [external_brains:=id1,id2]
     [lockstep:=false] [bus_yaml:="{tf_hz: 30}"]
 """
@@ -18,7 +18,7 @@ from launch_ros.actions import Node  # noqa: E402
 
 import _common as C  # noqa: E402
 
-ARGS = {"scenario": C.DEFAULT_SCENARIO, "overrides": "", "sim_impl": "auto", "fake_robots": "",
+ARGS = {"scenario": C.DEFAULT_SCENARIO, "overrides": "", "sim_impl": "real", "fake_robots": "",
         "rviz": "true", "safety": "true", "record": "false", "bag_dir": os.path.join(C.ROOT, "runs", "bags"),
         "realtime_factor": "1.0", "duration": "0.0", "external_brains": "", "lockstep": "false",
         "bus_yaml": "", "brain_type": "fsm", "spawn_brains": "false"}

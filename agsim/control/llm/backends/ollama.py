@@ -135,6 +135,14 @@ class OllamaBackend(LLMBackend):
             raise BackendError(f"Ollama model '{m}' not pulled on {self._host} (have: {self._models}). "
                                f"Run `ollama pull {m}`.", "unavailable", 404)
 
+    def probe(self) -> tuple[bool, str]:
+        try:
+            self.resolve_host()
+            self._check_model()
+        except BackendError as e:
+            return False, str(e)
+        return True, ""
+
     def build_request(self, system: str, messages: list[dict], tools: list[dict]) -> dict:
         opts = {"temperature": 0}
         opts.update(self.cfg.get("options") or {})

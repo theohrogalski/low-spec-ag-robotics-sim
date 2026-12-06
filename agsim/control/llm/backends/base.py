@@ -51,6 +51,12 @@ class LLMBackend(ABC):
     def _chat(self, system: str, messages: list[dict], tools: list[dict]) -> AssistantTurn:
         ...
 
+    def probe(self) -> tuple[bool, str]:
+        """Cheap offline availability check (no model call): (ok, reason). Used by the
+        brain to fall back to the mock policy up front when a backend cannot work here
+        (no credentials / no server / missing dependency)."""
+        return True, ""
+
     def describe(self) -> dict:
         return {"backend": self.name, "model": self.model}
 

@@ -78,6 +78,15 @@ RobotState additions (additive, defaulted fields in `base.py`):
 * `last_pick`: a dict with `{t, phase, fruit_id, ok, status, applied_force, bruise_added, blocked_by, knocked_off, detail}`. This covers control-classical request #1; the runtime team maps it to `obs.sensors['tool']`.
 * `charging`: bool.
 
+## 3b. Frames (REP-103) — confirmed 2026-12-06
+* `state.twist` linear velocity is in the **body frame (base_link)** for every kind. Drones compute
+  vᵇ = Rᵀ v_world in the numba kernel (`_kernels.quad_step` out[7:10]); ground robots report
+  (vx, vy) of the slip model directly in body axes. Angular = body rates. Sensors (wheel odom,
+  EKF) rely on this. Regression: `test_drone.py::test_twist_linear_is_body_frame`.
+* Note the asymmetry: drone `Command.twist` is a WORLD-frame velocity set-point, while
+  `state.twist` is body frame.
+* `state.accel_body` = specific force including gravity (+9.81 z at rest).
+
 ## 4. Models
 
 **Multirotor** (`drone.py`, kernel `quad_step`)
@@ -148,7 +157,7 @@ RobotState additions (additive, defaulted fields in `base.py`):
 * Charging power = min(station `power_w`, 1C) × 0.9.
 * SOC is stored energy / capacity, clipped to [0, 1]. A `charging_started` event is emitted and `state.charging` is set.
 
-## 5. Verification (all in `tests/unit/robots/`; `python -m pytest -q tests/unit/robots -p no:cacheprovider` → **99 passed in ~4–9 s**)
+## 5. Verification (all in `tests/unit/robots/`; `python -m pytest -q tests/unit/robots -p no:cacheprovider` → **101 passed in ~4–9 s** @ 2026-12-06)
 
 | Check | Oracle | Result |
 |---|---|---|
@@ -166,6 +175,7 @@ RobotState additions (additive, defaulted fields in `base.py`):
 | Hover | Σ thrust = m g | \|T/mg − 1\| < 1e-3 (measured 1.0000) |
 | Hover power | momentum theory closed form | < 0.5 % |
 | IMU hovering / landed / at rest (ground, flat and sloped) | specific force = Rᵀ(0,0,g) | ≤ 1e-9 |
+| Body-frame twist (REP-103) | `state.twist` linear == Rᵀ v_world for drones (yaw π/2 flying world +y → body vx > 0) | ≤ 1e-9 |
 | Free fall | z = z0 + v0t − ½gt², accelerometer reads 0 | ≤ 1e-9 m over 2 s |
 | Torque-free spin | principal axis: energy; generic axis: energy and \|L_world\| | 1e-9 / < 0.5 % over 3 s |
 | Velocity step 2 m/s | settles | overshoot 1.5 %, t90 0.84 s, 2 % settling 1.2 s, altitude held < 0.1 m |

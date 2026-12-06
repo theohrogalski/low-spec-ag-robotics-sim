@@ -68,6 +68,17 @@ class OpenAICompatBackend(LLMBackend):
     def base_url(self) -> str:
         return str(self.cfg.get("base_url", "http://localhost:8000/v1")).rstrip("/")
 
+    def probe(self) -> tuple[bool, str]:
+        """GET {base_url}/models (served by vLLM, llama-server, LM Studio, TGI, SGLang)."""
+        try:
+            http_json(self.base_url + "/models", None, timeout=float(self.cfg.get("probe_timeout_s", 1.0)),
+                      headers={"Authorization": f"Bearer {self.cfg.get('api_key', 'none')}"})
+        except BackendError as e:
+            if e.kind == "api_status":          # server is up (endpoint may be missing / auth)
+                return True, ""
+            return False, f"OpenAI-compatible server not reachable at {self.base_url}: {e}"
+        return True, ""
+
     def build_request(self, system: str, messages: list[dict], tools: list[dict]) -> dict:
         mode = self.cfg.get("mode", "native")
         p: dict = {"model": self.model, "max_tokens": int(self.cfg.get("max_tokens", 512)),

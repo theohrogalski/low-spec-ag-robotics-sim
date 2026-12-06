@@ -39,6 +39,11 @@ void main() {
     vec3 tocam = normalize(u_cam_pos - c);
     float rr = r * 1.12;
     vec3 wp = c + (u_cam_right * in_corner.x + u_cam_up * in_corner.y) * rr;
+#ifdef IMPOSTOR_FLAT
+    // far band: no gl_FragDepth (keeps llvmpipe's early depth test); the card sits
+    // half a radius in front of the centre so clusters still overlap plausibly
+    wp += tocam * r * 0.5;
+#endif
     v_c = vec3(in_corner * 1.12, r);
     v_wp = wp;
     v_n = tocam;
@@ -84,8 +89,10 @@ void main() {
     vec3 tocam = normalize(u_cam_pos - v_center);
     n = normalize(u_cam_right * c.x / lump + u_cam_up * c.y / lump + tocam * nz);
     wp = v_center + n * v_c.z * lump;
+#ifndef IMPOSTOR_FLAT
     vec4 clip = u_viewproj * vec4(wp, 1.0);
     gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
+#endif
     ao = 0.45 + 0.55 * clamp(n.z * 0.5 + 0.55, 0.0, 1.0);
 #else
     n = normalize(v_n);

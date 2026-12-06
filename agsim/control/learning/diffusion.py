@@ -32,7 +32,7 @@ class NoiseSchedule:
         self.T, self.kind = T, kind
         if kind == "linear":
             scale = 1000.0 / T
-            betas = torch.linspace(scale * 1e-4, scale * 0.02, T, dtype=torch.float64)
+            betas = torch.linspace(scale * 1e-4, scale * 0.02, T, dtype=torch.float64).clamp(1e-6, 0.999)
         elif kind == "cosine":
             s = 0.008
             x = torch.linspace(0, T, T + 1, dtype=torch.float64)

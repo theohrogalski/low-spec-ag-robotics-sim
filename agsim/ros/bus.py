@@ -43,7 +43,7 @@ Config (all optional)::
           clock_hz: 100, tf_hz: 30, status_hz: 50, metrics_hz: 1, belief_hz: 1,
           tasks_hz: 2, events: true, viz_hz: 2, viz_fruit: true,
           max_wall_hz: {tf: 30, status: 100, clock: 200, viz: 2},
-          spin_period: 0.005, frame_prefix: true, camera_info: true,
+          spin_period: 0.02, frame_prefix: true, camera_info: true,
           robot_description: true}
 """
 from __future__ import annotations
@@ -68,6 +68,7 @@ from rclpy.executors import SingleThreadedExecutor  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from sensor_msgs.msg import Image  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
+from agsim_interfaces.msg import FleetMetrics, FleetStatus, FruitBelief, TaskArray  # noqa: E402
 
 from agsim.ros import convert as C  # noqa: E402
 from agsim.sensors.msgs import DetectionsMsg  # noqa: E402
@@ -80,7 +81,7 @@ _DEFAULTS = dict(node_name="agsim_sim", domain_id=None, rate_limits={}, skip_uns
                  tasks_hz=2.0, events=True, viz_hz=2.0, viz_fruit=True,
                  max_wall_hz={"tf": 30.0, "status": 100.0, "clock": 200.0, "viz": 2.0,
                               "metrics": 5.0, "belief": 2.0, "tasks": 10.0},
-                 spin_period=0.005, frame_prefix=True, camera_info=True,
+                 spin_period=0.02, frame_prefix=True, camera_info=True,
                  robot_description=True, graph_poll=1.0, max_callbacks=200)
 
 
@@ -435,37 +436,50 @@ class RosBus(Bus):
             self.publish_ros(f"/{rid}/robot_info", String(data=C.dumps(robot_info(r))), T.LATCHED_QOS)
         self._static_sent.clear()
 
+    def _wanted(self, topic: str, rt: type, qos=None) -> bool:
+        """False when skip_unsubscribed and nobody listens on ``topic`` (the publisher is created
+        so that late subscribers are discovered). Saves building periodic messages for nobody."""
+        if not self.cfg["skip_unsubscribed"]:
+            return True
+        return self._raw_pub(topic, rt, qos).get_subscription_count() > 0
+
+    def _viz_wanted(self) -> bool:
+        from visualization_msgs.msg import MarkerArray
+        return any([self._wanted(f"/viz/{n}", MarkerArray) for n in ("robots", "fruit", "tasks", "detections")])
+
     def _periodic(self, t: float, now_w: float) -> None:
         self.t = t
         sim = self.sim
         g = self._g
         if g["clock"].due(t, now_w):
             self.publish_ros("/clock", C.clock_to_ros(t), T.CLOCK_QOS)
-        want_tf = g["tf"].due(t, now_w)
-        want_status = g["status"].due(t, now_w)
+        want_tf = g["tf"].due(t, now_w) and (self._wanted("/tf", TFMessage, T.TF_QOS)
+                                            or len(self._static_sent) < len(getattr(sim, "robots", [])))
+        want_status = g["status"].due(t, now_w) and self._wanted("/fleet/status", FleetStatus)
         if want_tf or want_status:
             robots = robot_dicts(sim, self)
             if want_tf:
                 self._publish_tf(t, robots)
             if want_status:
                 self.publish_ros("/fleet/status", C.fleet_status_to_ros(robots, t))
-        if g["metrics"].due(t, now_w) and hasattr(sim, "metrics"):
+        if g["metrics"].due(t, now_w) and hasattr(sim, "metrics") and self._wanted("/fleet/metrics", FleetMetrics):
             try:
                 self.publish_ros("/fleet/metrics", C.metrics_to_ros(sim.metrics(), t))
             except Exception as e:
                 self._warn_once("metrics", e)
-        if g["belief"].due(t, now_w) and getattr(sim, "belief", None) is not None:
+        if (g["belief"].due(t, now_w) and getattr(sim, "belief", None) is not None
+                and self._wanted("/fleet/fruit_map", FruitBelief)):
             try:
                 self.publish_ros("/fleet/fruit_map", C.belief_to_ros(sim.belief, t))
             except Exception as e:
                 self._warn_once("belief", e)
-        if g["tasks"].due(t, now_w):
+        if g["tasks"].due(t, now_w) and self._wanted("/fleet/tasks", TaskArray):
             tq = task_queues(sim)
             if tq is not None:
                 self.publish_ros("/fleet/tasks", C.tasks_to_ros(tq, t))
         if self.cfg["events"]:
             self._publish_events(t)
-        if g["viz"].due(t, now_w):
+        if g["viz"].due(t, now_w) and self._viz_wanted():
             try:
                 from agsim.ros import viz
                 for topic, ma in viz.markers(sim, t, fruit=self.cfg["viz_fruit"]).items():
@@ -557,6 +571,27 @@ def _robot_height(r) -> float:
     return float(p.get("height", 0.4 if getattr(spec, "kind", "") == "drone" else 1.0))
 
 
+def _est_attr(est, *names):
+    for n in names:
+        v = getattr(est, n, None)
+        if v is not None:
+            return v() if callable(v) else v
+    return None
+
+
+def estimator_readout(est):
+    """(pose_est, cov, twist_est) from a sensors-team ``Estimator`` (``pose_est``/``cov``/
+    ``twist_est`` properties) or any duck-typed estimator exposing ``pose``/``twist``.
+    ``pose_est`` is tried FIRST: the ES-EKF has no ``pose`` attribute, and reading the robot's
+    true pose instead would publish ground truth as the estimate."""
+    pose_est = _est_attr(est, "pose_est", "pose", "estimate")
+    if isinstance(pose_est, tuple):
+        pose_est = pose_est[0]
+    cov = _est_attr(est, "cov", "pose_cov")
+    twist_est = _est_attr(est, "twist_est", "twist")
+    return pose_est, cov, twist_est
+
+
 def robot_dicts(sim, bus: RosBus | None = None) -> list[dict]:
     """Per-robot dicts (snapshot-schema subset) straight from robot objects - cheaper than
     ``sim.snapshot()`` - plus safety geometry and e-stop state."""
@@ -569,18 +604,20 @@ def robot_dicts(sim, bus: RosBus | None = None) -> list[dict]:
         pose = st.pose
         ad = adapters.get(r.id)
         est = ests.get(r.id)
-        pose_est, cov = None, None
+        pose_est, cov, twist_est = None, None, None
         try:
             if ad is not None:
                 pose_est = ad.pose(r)
                 cov = ad.cov() if callable(getattr(ad, "cov", None)) else None
+                twist_est = ad.twist(r) if callable(getattr(ad, "twist", None)) else None
             elif est is not None:
-                pose_est = getattr(est, "pose", None)
-                pose_est = pose_est() if callable(pose_est) else pose_est
+                pose_est, cov, twist_est = estimator_readout(est)
         except Exception:
             pose_est = None
         if pose_est is None:
             pose_est = pose
+        if twist_est is None:
+            twist_est = st.twist
         try:
             link_tf = r.link_transforms()
         except Exception:
@@ -590,7 +627,7 @@ def robot_dicts(sim, bus: RosBus | None = None) -> list[dict]:
         out.append({
             "id": r.id, "kind": spec.kind, "index": r.index,
             "robot_type": getattr(type(r), "_registry_name", ""),
-            "pose": pose, "pose_est": pose_est,
+            "pose": pose, "pose_est": pose_est, "twist_est": twist_est,
             "pose_cov": cov if (cov is not None and np.asarray(cov).size == 36) else None,
             "twist": st.twist, "link_tf": link_tf, "joint_pos": st.joint_pos, "ee_pos": st.ee_pos,
             "tool_state": st.tool_state, "held_fruit": st.held_fruit, "battery": st.battery,
@@ -623,4 +660,4 @@ def domain_from_env(default: int = 0) -> int:
     return int(os.environ.get("ROS_DOMAIN_ID", default))
 
 
-__all__ = ["RosBus", "robot_dicts", "robot_info", "task_queues", "json"]
+__all__ = ["RosBus", "robot_dicts", "estimator_readout", "robot_info", "task_queues", "json"]

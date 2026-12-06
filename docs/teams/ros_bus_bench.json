@@ -1,0 +1,25 @@
+[
+ {
+  "mode": "local",
+  "sim_s": 20.0,
+  "wall_s": 2.344,
+  "rtf": 8.53,
+  "ms_per_step": 1.172
+ },
+ {
+  "mode": "ros_idle",
+  "sim_s": 20.0,
+  "wall_s": 2.511,
+  "rtf": 7.96,
+  "ms_per_step": 1.256
+ },
+ {
+  "mode": "ros_full",
+  "sim_s": 20.0,
+  "wall_s": 3.75,
+  "rtf": 5.33,
+  "ms_per_step": 1.875,
+  "sub_topics": 41,
+  "sub_msgs": 13332
+ }
+]

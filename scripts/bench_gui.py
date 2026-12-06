@@ -26,6 +26,7 @@ def bench_preset(app, seconds, sim_running, glfw=None):
     app.camera.dist = app.static.extent * 0.75
     app.runner.paused = not sim_running
     times = []
+    prof, nprof = {}, 0
     t_end = time.perf_counter() + seconds
     last = time.perf_counter()
     k = 0
@@ -37,16 +38,22 @@ def bench_preset(app, seconds, sim_running, glfw=None):
         if glfw:
             glfw.poll_events()
         app.frame(dt)
+        ts = time.perf_counter()
         if glfw:
             glfw.swap_buffers(app.window)
         else:
             app.ctx.finish()
         if k >= 5:                                       # skip warm-up frames
             times.append(dt)
+            for kk, v in dict(app.prof, swap=(time.perf_counter() - ts) * 1000).items():
+                prof[kk] = prof.get(kk, 0.0) + v
+            nprof += 1
         k += 1
     ft = np.array(times[1:]) * 1000
     return {"fps": 1000 / ft.mean(), "p5_fps": 1000 / np.percentile(ft, 95), "ms": ft.mean(),
-            "frames": len(ft), "tris": app.renderer.stats.get("tris", 0)}
+            "frames": len(ft), "tris": app.renderer.stats.get("tris", 0),
+            "draws": app.renderer.stats.get("draws", 0),
+            "prof_ms": {k: round(v / max(nprof, 1), 2) for k, v in prof.items()}}
 
 
 def main():
@@ -59,9 +66,12 @@ def main():
     ap.add_argument("--no-ui", action="store_true")
     ap.add_argument("--no-sim", action="store_true", help="pause the sim (pure rendering)")
     ap.add_argument("--headless", action="store_true", help="standalone context (no window)")
+    ap.add_argument("--sim-mode", default="auto", choices=["auto", "process", "thread", "inline"])
+    ap.add_argument("--json", default="", help="append results (JSON lines) to this file")
     a = ap.parse_args()
-    from agsim.gui.app import App, create_window, headless_context, load_sim
+    from agsim.gui.app import App, create_window, headless_context, load_sim, make_runner
     sim, note = load_sim(a.cfg, demo=a.cfg is None)
+    runner = make_runner(sim, None if getattr(sim, "is_demo", False) else a.cfg, mode=a.sim_mode)
     if getattr(sim, "is_demo", False):
         for _ in range(int(20 / sim.dt)):
             sim.step()
@@ -75,9 +85,9 @@ def main():
         glfw = _g
         win, ctx = create_window(*size, "AgSim bench")
         fbo = None
-    app = App(sim, ctx, size, "medium", window=win, ui=not a.no_ui, threaded=False, target=fbo)
+    app = App(sim, ctx, size, "medium", window=win, ui=not a.no_ui, target=fbo, runner=runner)
     app.dashboard.show_ui = not a.no_ui
-    print(f"scene={note} size={size[0]}x{size[1]} ui={not a.no_ui} sim={'off' if a.no_sim else 'on'} "
+    print(f"scene={note} sim_mode={type(runner).__name__}{'(thread)' if getattr(runner, 'threaded', 0) and type(runner).__name__ == 'SimRunner' else ''} size={size[0]}x{size[1]} ui={not a.no_ui} sim={'off' if a.no_sim else 'on'} "
           f"renderer={ctx.info['GL_RENDERER']}")
     print(f"load average before: {os.getloadavg()[0]:.2f} (cores={os.cpu_count()})")
     res = {}
@@ -87,6 +97,13 @@ def main():
         res[p] = r
         print(f"{p:7s} {r['fps']:6.1f} FPS  (p5 {r['p5_fps']:5.1f}, {r['ms']:5.1f} ms/frame, "
               f"{r['frames']} frames, {r['tris']:,} tris)  load {os.getloadavg()[0]:.2f}", flush=True)
+        print("        " + "  ".join(f"{k} {v:.1f}" for k, v in r["prof_ms"].items()), flush=True)
+    if a.json:
+        import json
+        with open(a.json, "a") as f:
+            f.write(json.dumps({"scene": note, "size": size, "ui": not a.no_ui, "sim": not a.no_sim,
+                                "load": os.getloadavg()[0], "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                "results": res}) + "\n")
     app.close()
     if glfw:
         glfw.terminate()

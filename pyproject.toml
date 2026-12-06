@@ -15,6 +15,9 @@ ml = ["torch"]
 gui = ["moderngl", "glfw", "imgui-bundle", "pillow"]
 llm = ["anthropic"]
 llm-local = ["transformers", "torch"]
+# open-source VLAs in-process (LeRobot SmolVLA/ACT/pi0) + fast openpi client codecs; OpenVLA
+# itself runs as a separate HTTP server (see docs/teams/control_learning.md)
+vla-local = ["torch", "lerobot", "websockets", "msgpack", "msgpack-numpy"]
 docs = ["python-pptx", "matplotlib"]
 
 [project.scripts]

@@ -288,6 +288,11 @@ class Renderer:
         self.programs = {n: shaderlib.build(self.ctx, n, d) for n in shaderlib.PROGRAMS
                          if n != "imgui"}
         self.programs["foliage_imp"] = shaderlib.build(self.ctx, "foliage", dict(d, IMPOSTOR=True))
+        # far band: flat impostor depth (early-z) and single-octave leaves
+        self.programs["foliage_far"] = shaderlib.build(
+            self.ctx, "foliage", dict(d, IMPOSTOR=True, IMPOSTOR_FLAT=True, LEAF_DETAIL=False))
+        self.programs["ground"] = shaderlib.build(self.ctx, "ground", dict(d, BAKED=True))
+        self.programs["ground_bake"] = shaderlib.build(self.ctx, "ground", dict(d, BAKE=True))
         self.depth_programs = {}
         if self.q.shadow_map:
             dd = self.defines(depth=True)
@@ -371,6 +376,44 @@ class Renderer:
         self._ground_vbo = self.ctx.buffer(g.tobytes())
         self._ground_vao = None
         self._ground_depth_vao = None
+        self._bake_ground()
+
+    def _bake_ground(self) -> None:
+        """Render the static ground albedo (rows, lanes, fbm) into a mipmapped texture covering
+        the field + margin (<= ~4 cm/texel, max 2048 px); the per-frame ground shader then does
+        one texture fetch instead of looping over every lane and row per pixel."""
+        s = self.static
+        x0, x1, y0, y1 = s.bounds
+        m = 12.0
+        rect = (x0 - m, y0 - m, x1 + m, y1 + m)
+        sx, sy = rect[2] - rect[0], rect[3] - rect[1]
+        texel = max(sx, sy) / 2048.0
+        texel = max(texel, 0.04)
+        size = (max(64, int(math.ceil(sx / texel))), max(64, int(math.ceil(sy / texel))))
+        if getattr(self, "_ground_tex", None) is not None:
+            self._ground_tex.release()
+        tex = self.ctx.texture(size, 4)
+        fbo = self.ctx.framebuffer([tex])
+        quad = self.ctx.buffer(np.array([[rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]],
+                                         [rect[2], rect[3]]], F32).tobytes())
+        prog = self.programs["ground_bake"]
+        self._apply(prog, self._common_uniforms(
+            CameraState(np.eye(4), np.eye(4), np.zeros(3), np.zeros(3)), 0.0, np.eye(4, dtype=F32)))
+        self._apply(prog, self._ground_uniforms())
+        self._apply(prog, {"u_bake_rect": tuple(map(float, rect))})
+        vao = self.ctx.vertex_array(prog, [(quad, "2f", "in_pos")])
+        self._noise.use(6)
+        fbo.use()
+        self.ctx.viewport = (0, 0, *size)
+        self.ctx.disable(moderngl.DEPTH_TEST | moderngl.BLEND | moderngl.CULL_FACE)
+        vao.render(moderngl.TRIANGLE_STRIP)
+        vao.release(); quad.release(); fbo.release()
+        tex.build_mipmaps()
+        tex.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+        tex.anisotropy = 4.0
+        tex.repeat_x = tex.repeat_y = False
+        self._ground_tex = tex
+        self._ground_rect = rect
 
     # ------------------------------------------------------------ uniforms
     def _common_uniforms(self, cam: CameraState, t: float, viewproj) -> dict:
@@ -418,9 +461,10 @@ class Renderer:
                 continue
             sd = lods[min(b, len(lods) - 1)]
             if sd < 0:
-                prog = progs["foliage_imp"]
+                far = b >= self.q.flat_band and "foliage_far" in progs
+                prog = progs["foliage_far" if far else "foliage_imp"]
                 self._apply(prog, uni)
-                vao = buf.vao((tag, "imp"), prog, self._quad, "2f", ["in_corner"], "4f 2f",
+                vao = buf.vao((tag, "far" if far else "imp"), prog, self._quad, "2f", ["in_corner"], "4f 2f",
                               ["in_sphere", "in_info"])
                 vao.render(moderngl.TRIANGLE_STRIP, instances=n)
                 tris += 2 * n
@@ -611,7 +655,9 @@ class Renderer:
         # ground
         gp = self.programs["ground"]
         self._apply(gp, uni)
-        self._apply(gp, self._ground_uniforms())
+        self._ground_tex.use(4)
+        self._apply(gp, {"u_ground_tex": 4, "u_bake_rect": tuple(map(float, self._ground_rect)),
+                         "u_field": tuple(map(float, self.static.field_rect))})
         if self._ground_vao is None:
             self._ground_vao = ctx.vertex_array(gp, [(self._ground_vbo, "2f", "in_pos")])
         self._ground_vao.render(moderngl.TRIANGLE_STRIP)

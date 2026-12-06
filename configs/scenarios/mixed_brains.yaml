@@ -1,0 +1,112 @@
+# Mixed-brain fleet: every robot has its own, hot-swappable brain.
+#
+#   harvester_claude_0  small 4-wheel arm   agentic LLM brain on Claude (Anthropic API)
+#   harvester_qwen_0    small 4-wheel arm   agentic LLM brain on an open model (Ollama, Qwen 2.5 7B)
+#   picker_vla_0        picker drone        vision-language-action brain (TinyVLA, camera rendering on)
+#   scout_0/1, picker_drone_0, tank_0, platform_0   classical FSM
+#
+# Runs fully OFFLINE as-is: an LLM backend that is not usable here (no Claude credentials,
+# no Ollama server, no vLLM server) is detected at start-up and that robot switches to the
+# deterministic mock policy, with one log line, e.g.
+#   [agsim.llm] robot harvester_claude_0: LLM backend 'anthropic:claude-opus-5-5' unavailable
+#   -> using offline MOCK policy instead. Reason: no Claude credentials (...)
+# (set `if_unavailable: error` on a brain to fail hard instead, `keep` to retry the real backend
+# at every decision.)
+#
+#   agsim-run --cfg configs/scenarios/mixed_brains.yaml --duration 120
+#
+# Running each option for real
+# ----------------------------
+# Claude (needs network + an Anthropic account):
+#   pip install -e .[llm]
+#   ant auth login            # or set ANTHROPIC_API_KEY
+#   agsim-run --cfg configs/scenarios/mixed_brains.yaml
+#   (model: brains.claude.model=claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5)
+#
+# Open model via Ollama (local, free):
+#   ollama serve &            # or the Ollama desktop app (WSL2 -> Windows: see docs/teams/control_agentic.md)
+#   ollama pull qwen2.5:7b-instruct
+#   agsim-run --cfg configs/scenarios/mixed_brains.yaml brains.qwen.host=http://localhost:11434
+#
+# Open model via any OpenAI-compatible server (vLLM / llama.cpp / LM Studio / TGI / SGLang):
+#   vllm serve Qwen/Qwen2.5-7B-Instruct --port 8000 --enable-auto-tool-choice --tool-call-parser hermes
+#   #  or: llama-server -m qwen2.5-7b-instruct-q4_k_m.gguf --port 8080 --jinja
+#   agsim-run --cfg configs/scenarios/mixed_brains.yaml fleet.1.brain=qwen_vllm
+#   #  (llama.cpp: brains.qwen_vllm.base_url=http://localhost:8080/v1)
+#
+# Open-source VLAs for the drone (see docs/teams/control_learning.md):
+#   OpenVLA REST server (openvla/vla-scripts/deploy.py, port 8000):  brains.vla_drone.vla_backend=openvla_http
+#   openpi pi0 / pi0-FAST policy server (websocket :8000):          brains.vla_drone.vla_backend=openpi
+#   LeRobot SmolVLA in-process (pip install -e .[vla-local]):
+#       brains.vla_drone.vla_backend=lerobot brains.vla_drone.backend_cfg.repo_id=lerobot/smolvla_base
+#   An unreachable VLA backend falls back to the builtin TinyVLA (fallback: builtin | hold).
+#
+# Hot swap at runtime (GUI / ROS / Python): sim.set_brain("tank_0", "claude") or
+# sim.set_brain("platform_0", {"type": "hybrid", "decider": {"type": "llm", "backend": "ollama"}}).
+extends: orchard_default.yaml
+name: mixed_brains
+instruction: "Harvest all ripe apples. Drones take fruit above 2 m, ground robots the rest. Avoid bruising."
+
+fleet:
+  - name: scout
+    robot: drone_scout
+    count: 2
+    brain: scout
+  - name: harvester_claude
+    robot: small_4w_arm
+    count: 1
+    brain: claude
+  - name: harvester_qwen
+    robot: small_4w_arm
+    count: 1
+    brain: qwen
+  - name: picker_vla
+    robot: drone_picker
+    count: 1
+    brain: vla_drone
+    instruction: "pick the ripest apple on the left tree"
+    sensors:
+      camera: {render_images: true, rate_hz: 2.0}     # the VLA needs pixels (96x72 RGB)
+  - name: picker_drone
+    robot: drone_picker
+    count: 1
+    brain: harvester
+  - name: tank
+    robot: tank_arm
+    count: 1
+    brain: harvester
+  - name: platform
+    robot: large_4w_platform
+    count: 1
+    brain: harvester
+
+brains:
+  claude:
+    type: llm
+    backend: anthropic
+    model: claude-opus-5-5
+    effort: low
+    decision_period: 4.0       # s sim between decisions (skills run in between)
+    if_unavailable: mock       # offline -> deterministic mock policy (default)
+  qwen:
+    type: llm
+    backend: ollama
+    model: qwen2.5:7b-instruct
+    host: auto                 # $OLLAMA_HOST, localhost:11434, WSL2 -> Windows host
+    decision_period: 4.0
+    probe_timeout_s: 0.5
+    if_unavailable: mock
+  qwen_vllm:                   # alternative for the second harvester (fleet.1.brain=qwen_vllm)
+    type: llm
+    backend: openai_compat
+    base_url: http://localhost:8000/v1      # vLLM; llama.cpp llama-server: http://localhost:8080/v1
+    model: Qwen/Qwen2.5-7B-Instruct
+    decision_period: 4.0
+    probe_timeout_s: 0.5
+    if_unavailable: mock
+  vla_drone:
+    type: vla
+    vla_backend: builtin       # builtin | openvla_http | openpi | lerobot
+    checkpoint: vla_tiny.pt
+    fallback: builtin
+    control_hz: 10

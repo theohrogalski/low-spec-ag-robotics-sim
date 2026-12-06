@@ -64,3 +64,51 @@ def test_remote_brain_drives_robot():
     assert remote.status_text.startswith("circling")
     assert res["acts"] >= 25 and "imu" in res["sensors"] and res["tasks"] == [1] and res["has_prior"]
     print(f"\n[distributed] {remote.n_cmds} remote commands, 3 s sim in {wall:.2f} s wall (lockstep)")
+
+
+def test_brain_node_drives_real_sim_robot():
+    """REAL Simulation (small_test) built like sim_node with harvester_0 as an external brain;
+    the stock ``brain_node`` entry point (separate process, real FSM brain, ROS topics only)
+    drives it through scan / pick tasks, and its task_done events reach the coordinator."""
+    import os
+    import subprocess
+    import sys
+
+    from agsim.ros.sim_node import build_sim
+
+    from ._ros_helpers import ROOT, ros_env
+    dom = DOMAIN + 1
+    sim, bus = build_sim({"scenario": "configs/scenarios/small_test.yaml", "external_brains": ["harvester_0"],
+                          "lockstep": True,
+                          "bus_yaml": "{domain_id: %d, node_name: agsim_dist_real}" % dom})
+    p = subprocess.Popen([sys.executable, "-m", "agsim.ros.brain_node", "--ros-args",
+                          "-p", "robot_id:=harvester_0", "-p", "brain_type:=fsm"],
+                         env=ros_env(dom), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    try:
+        remote = sim.brains["harvester_0"]
+        assert type(remote).__name__ == "RemoteBrain"
+        t0 = time.time()
+        while bus.node.count_subscribers("/harvester_0/brain_obs") == 0 and time.time() - t0 < 20:
+            bus.spin_once(force=True)
+            time.sleep(0.05)
+        assert p.poll() is None, p.stderr.read()[-2000:]
+        h = sim.robot_by_id["harvester_0"]
+        p0 = h.state.pose.position.copy()
+        statuses = set()
+        w = time.perf_counter()
+        while sim.t < 30.0 and time.perf_counter() - w < 40:
+            sim.step()
+            statuses.add(remote.status_text.split("[")[0].strip())
+        wall = time.perf_counter() - w
+        m = sim.snapshot()["metrics"]
+    finally:
+        kill(p)
+        sim.close()
+    assert p.returncode in (0, -15), f"brain_node crashed rc={p.returncode}"
+    assert remote.n_cmds >= 250, remote.n_cmds                  # 10 Hz brain, lockstep, 30 s
+    assert np.linalg.norm(h.state.pose.position[:2] - p0[:2]) > 1.0, "remote brain never moved the robot"
+    assert any(s.startswith("TASK") for s in statuses), statuses     # FSM status text came over ROS
+    assert m["per_robot"]["harvester_0"]["brain"] == "ros_remote"
+    assert m["per_robot"]["harvester_0"]["tasks_done"] >= 1, m["per_robot"]["harvester_0"]
+    print(f"\n[distributed-real] {remote.n_cmds} remote FSM commands, 30 s sim in {wall:.1f} s wall, "
+          f"tasks done {m['per_robot']['harvester_0']['tasks_done']}")

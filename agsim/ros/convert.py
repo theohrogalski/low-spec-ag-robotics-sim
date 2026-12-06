@@ -371,6 +371,7 @@ def odometry_to_ros(m: OdometryMsg) -> Odometry:
     o.pose.covariance = _farr(np.asarray(m.pose_cov).reshape(36), "d")
     o.twist.twist.linear = _v3(tw[:3])
     o.twist.twist.angular = _v3(tw[3:6])
+    o.twist.covariance = _farr(np.asarray(m.twist_cov).reshape(36), "d")
     return o
 
 
@@ -380,7 +381,8 @@ def odometry_from_ros(o: Odometry) -> OdometryMsg:
                      r, p, y])
     tw = np.concatenate([_xyz(o.twist.twist.linear), _xyz(o.twist.twist.angular)])
     return OdometryMsg(header_from_ros(o.header), o.child_frame_id, pose, tw,
-                       np.array(o.pose.covariance, dtype=np.float64).reshape(6, 6))
+                       np.array(o.pose.covariance, dtype=np.float64).reshape(6, 6),
+                       np.array(o.twist.covariance, dtype=np.float64).reshape(6, 6))
 
 
 def battery_to_ros(m: BatteryMsg) -> BatteryState:

@@ -297,6 +297,8 @@ class FruitDetectorSensor(Sensor):
                 mcfg[k] = cfg[k]
         self.model = build("detector", mcfg)
         self.pose_provider = None          # callable -> Pose of robot base (estimated)
+        if cfg.get("topic"):               # e.g. side pick cameras: camera_left/detections
+            self.topic_suffix = str(cfg["topic"])
 
     def set_pose_provider(self, fn) -> None:
         """Use ``fn() -> Pose`` (robot base pose, e.g. EKF estimate) to express

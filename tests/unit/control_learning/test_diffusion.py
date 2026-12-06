@@ -21,7 +21,7 @@ def test_schedule_properties(kind, T):
     assert torch.all(ab[1:] < ab[:-1])                    # strictly decreasing
     assert 0 < ab[-1] < 0.05 and 0.9 < ab[0] < 1          # ~pure noise at T, ~clean at 1
     assert torch.all((s.betas > 0) & (s.betas < 1))
-    np.testing.assert_allclose(ab.numpy(), np.cumprod(1 - s.betas.double().numpy()), rtol=1e-5)
+    np.testing.assert_allclose(ab.numpy(), np.cumprod(1 - s.betas.double().numpy()), rtol=1e-4)  # float32 storage
 
 
 def test_forward_noising_matches_theory():

@@ -81,6 +81,7 @@ DEFAULT_CTX = {
     "pregrasp_dist": 0.12,        # m
     "approach_speed": 0.10,       # m/s final approach
     "grasp_tol": 0.03,            # m ee-to-fruit-centre distance to close
+    "grasp_max_speed": 0.12,      # m/s ee speed above which we wait before closing
     "max_attempts": 3,
     "pull_f0": 5.0, "pull_rate": 15.0, "pull_fmax": 40.0,   # N, N/s, N
     "detach_disp": 0.06,          # m ee displacement while holding => detached
@@ -212,15 +213,27 @@ def _front(spec) -> float:
 
 
 def camera_yaw_offset(spec) -> float:
-    """Yaw of the (first) camera frame relative to base_link, 0 if unknown."""
+    """Yaw of the main (detector) camera frame relative to base_link, 0 if unknown.
+
+    Same frame choice as the sensors factory: exact ``camera_link`` first, then
+    the first non-optical, non-wrist frame containing 'cam'. (Optical frames
+    have a -pi/2 yaw by REP-103 convention and wrist cameras move with the arm,
+    so neither says where the base camera looks.)"""
     sf = (getattr(spec, "sensor_frames", None) or {})
-    for k in sorted(sf):
-        if "cam" in k.lower():
-            try:
-                return float(sf[k][1][2])
-            except Exception:
-                return 0.0
+    keys = ["camera_link"] if "camera_link" in sf else \
+        [k for k in sorted(sf) if "cam" in k.lower() and "optical" not in k.lower() and "wrist" not in k.lower()]
+    for k in keys:
+        try:
+            return float(sf[k][1][2])
+        except Exception:
+            return 0.0
     return 0.0
+
+
+def has_side_cameras(spec) -> bool:
+    """Armed ground robots carry side-looking pick detectors (sensors factory
+    default ``detector_left/right``) that see the canopy on both sides of the lane."""
+    return spec is not None and not is_drone(spec) and int(getattr(spec, "n_arms", 0) or 0) > 0
 
 
 def has_camera(spec) -> bool:
@@ -547,8 +560,15 @@ class GotoSkill(BaseSkill):
             if abs(err) < self.ctx["yaw_tol"] or self.yaw_goal is None:
                 self.succeed(reached=True, dist=self._dist(obs), phase="done")
                 return self.hold(obs)
-            return Command(twist=Twist(wz=_yaw_rate(err, self.wmax)))
-        v = drone_velocity(pos, leg.target, self.speed, phase=leg.phase)
+            # keep holding position while yawing (zero velocity alone lets wind push
+            # the drone out of tolerance -> approach/yaw limit cycle, scans timed out)
+            v = np.clip(1.0 * (leg.target - pos), -0.5, 0.5)
+            return Command(twist=Twist(vx=v[0], vy=v[1], vz=v[2], wz=_yaw_rate(err, self.wmax)))
+        if leg.phase in ("approach", "direct") and np.linalg.norm(leg.target - pos) < 1.5:
+            # final metres: lower gain / speed so the (lagging) velocity loop does not overshoot
+            v = drone_velocity(pos, leg.target, min(self.speed, 0.6), gain=0.8, phase=leg.phase)
+        else:
+            v = drone_velocity(pos, leg.target, self.speed, phase=leg.phase)
         # peer avoidance: hold if another robot is close ahead in 3-D
         for info in (obs.peers or {}).values():
             pp = info.get("pose") if isinstance(info, dict) else None
@@ -626,7 +646,9 @@ class ScanTreeSkill(BaseSkill):
         else:
             want = wrap(face - cam)
             yaw_opts = [math.atan2(u[1], u[0]), math.atan2(-u[1], -u[0])]
-            if min_turn_radius(obs.spec) > 0 or abs(wrap(cam)) > math.pi / 4:
+            if has_side_cameras(obs.spec):
+                want = min(yaw_opts, key=lambda y: abs(wrap(y - obs.pose_est.yaw)))   # no spin
+            if min_turn_radius(obs.spec) > 0 or abs(wrap(cam)) > math.pi / 4 or has_side_cameras(obs.spec):
                 yaw = min(yaw_opts, key=lambda y: abs(wrap(y - want)))
             else:
                 yaw = want
@@ -809,13 +831,25 @@ class PickFruitSkill(BaseSkill):
             e = np.asarray(ee, float) - np.asarray(obs.ee_pos, float)
             if not np.any(obs.ee_pos):
                 e = np.asarray(ee, float) - obs.pose_est.position
-            v = 1.5 * e
+            # PI on the ee position: steady wind (2-4 m/s here) leaves the drone's velocity
+            # loop a constant offset, so P alone parked the tcp ~5 cm off -> pregrasp stalled.
+            ph_key = (getattr(self, "phase", ""), getattr(self, "app_idx", 0))
+            if getattr(self, "_ei_key", None) != ph_key or np.linalg.norm(e) > 0.3:
+                self._ei, self._ei_key, self._ei_t = np.zeros(3), ph_key, obs.t
+            dti = float(np.clip(obs.t - self._ei_t, 0.0, 0.1))
+            self._ei_t = obs.t
+            self._ei = np.clip(self._ei + e * dti, -0.1, 0.1)
+            v = 1.5 * e + 1.0 * self._ei
             n = np.linalg.norm(v)
-            vmax = 0.35
+            close = getattr(self, "phase", "") in ("servo", "grasp")
+            vmax = 0.15 if close else 0.35      # suction needs < ~0.15 m/s relative speed
             if n > vmax:
                 v *= vmax / n
             yaw_t = math.atan2(-self.approach[1], -self.approach[0])
-            c = Command(twist=Twist(vx=v[0], vy=v[1], vz=v[2], wz=_yaw_rate(wrap(yaw_t - obs.pose_est.yaw), 0.8)))
+            yerr = wrap(yaw_t - obs.pose_est.yaw)
+            # the tcp sits ~0.7 m ahead of the body: yawing near the fruit swings it sideways
+            wz = 0.0 if close and abs(yerr) < 0.2 else _yaw_rate(yerr, 0.3 if close else 0.8)
+            c = Command(twist=Twist(vx=v[0], vy=v[1], vz=v[2], wz=wz))
         else:
             c = Command(twist=Twist(), ee_target=np.asarray(ee, float).copy(),
                         arm=self.stand.arm if self.stand else 0)
@@ -847,7 +881,20 @@ class PickFruitSkill(BaseSkill):
         if dist < 0.1 or dist > 3.0:
             return False
         d = rel / dist
-        return bool(max(d @ R[:, 0], d @ R[:, 2]) > math.cos(math.radians(30)))
+        # DetectionsMsg.camera_pose is the camera LINK frame (x forward, z up; sensors
+        # contract). Testing the link z axis too made fruit straight above the camera
+        # count as 'should be visible' -> false 'missing'.
+        return bool(d @ R[:, 0] > math.cos(math.radians(30)))
+
+    def _ee_speed(self, obs, ee) -> float:
+        """Low-pass ee speed (m/s) from successive observations (drone wobble, arm motion)."""
+        prev = getattr(self, "_ee_last", None)
+        self._ee_last = (obs.t, ee.copy())
+        if prev is None or obs.t - prev[0] <= 1e-6:
+            return getattr(self, "_ee_v", 1.0)
+        v = float(np.linalg.norm(ee - prev[1])) / (obs.t - prev[0])
+        self._ee_v = 0.5 * getattr(self, "_ee_v", v) + 0.5 * v
+        return self._ee_v
 
     def _target(self, obs) -> np.ndarray:
         return self.tracker.predict(obs.t + self.ctx["latency"])
@@ -953,7 +1000,9 @@ class PickFruitSkill(BaseSkill):
                 dt = float(np.clip(obs.t - getattr(self, "_servo_t", obs.t - 0.05), 0.0, 0.2))
                 self.d_along = max(self.d_along - self.ctx["approach_speed"] * dt, -0.005)
             self._servo_t = obs.t
-            if dist < self.ctx["grasp_tol"] + 0.005 or (self.d_along <= -0.004 and dist < 0.05):
+            ee_speed = self._ee_speed(obs, ee)
+            if (dist < self.ctx["grasp_tol"] + 0.005 or (self.d_along <= -0.004 and dist < 0.05)) \
+                    and ee_speed < self.ctx["grasp_max_speed"]:
                 self._set_phase(obs, "grasp")
                 self.grasp_pt = ee.copy()
                 return self._cmd(obs, fruit, tool="close")
@@ -971,6 +1020,8 @@ class PickFruitSkill(BaseSkill):
 
         if ph == "grasp":
             if holding(obs) or fb == "grasped":
+                if self.tracker.fruit_id < 0 and int(obs.held_fruit) >= 0:
+                    self.tracker.fruit_id = int(obs.held_fruit)   # tool tells what it closed on
                 self._set_phase(obs, "detach")
                 self.grasp_pt = self._ee(obs).copy()
                 self.f_peak = 0.0
@@ -1113,7 +1164,7 @@ class PickVisibleSkill(BaseSkill):
     description = (
         "Harvest the fruit currently known on one side of a tree: moves to the side, looks for 1 s to "
         "refresh detections, then repeatedly runs pick_fruit on the lowest/outermost known fruit of that "
-        "tree side (belief status candidate/confirmed/assigned) until max_fruits were attempted, none are "
+        "tree side (belief status confirmed/assigned) until max_fruits were attempted, none are "
         "left, or the payload is full. Result: picked (count), failed (count), details [[belief_id, reason]].")
     params_schema = _schema({
         "tree_id": {"type": "integer", "minimum": 0, "description": "tree id from the prior map"},
@@ -1151,6 +1202,7 @@ class PickVisibleSkill(BaseSkill):
         self.picked = 0
         self.failed = 0
         self.details: list = []
+        self.fruit_results: list = []          # finished pick_fruit results not yet reported
 
     def _candidates(self, obs):
         from agsim.coordination.base import BeliefStatus as BS
@@ -1160,7 +1212,9 @@ class PickVisibleSkill(BaseSkill):
         tid = self.params["tree_id"]
         c = self.mv.tree_xy[self.k]
         st = np.asarray(b.status)
-        ok = (np.asarray(b.tree_id) == tid) & np.isin(st, [BS.CANDIDATE, BS.CONFIRMED, BS.ASSIGNED])
+        # confirmed tracks only: single-sighting CANDIDATE tracks are mostly detector false
+        # positives on foliage (precision ~0.2) and each costs a full approach to reject.
+        ok = (np.asarray(b.tree_id) == tid) & np.isin(st, [BS.CONFIRMED, BS.ASSIGNED])
         idx = [int(i) for i in np.nonzero(ok)[0] if int(i) not in self.tried]
         idx = [i for i in idx if (np.asarray(b.est_pos[i][:2]) - c) @ self.n_side > -0.05]
         # lowest first, then outermost
@@ -1212,6 +1266,7 @@ class PickVisibleSkill(BaseSkill):
             else:
                 self.failed += 1
             self.details.append([int(self.sub.params["belief_id"]), r.get("reason", "")])
+            self.fruit_results.append(dict(r))     # drained by the executive -> immediate fruit events
             self.last_pick_result = r
             self.sub = None
         return cmd

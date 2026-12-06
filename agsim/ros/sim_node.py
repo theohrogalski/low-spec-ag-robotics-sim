@@ -1,9 +1,10 @@
 """``sim_node``: runs an AgSim Simulation with ``bus: ros`` as a ROS 2 node.
 
 Parameters (ROS params, all optional):
-  scenario (str)          scenario YAML (default configs/scenarios/orchard_default.yaml)
+  scenario (str)          scenario YAML (default configs/scenarios/small_test.yaml)
   overrides (str[])       dotted overrides, e.g. ["fleet.0.count=1"]
-  sim_impl (str)          auto | real | fake   (fake = agsim.ros.fake_sim, for demos/tests)
+  sim_impl (str)          real (default: agsim.core.sim.Simulation) | auto (real, fake on error)
+                          | fake (agsim.ros.fake_sim; unit tests only)
   fake_robots (str)       JSON list for the fake sim: [{"id","kind","pose":[x,y,z,yaw]}]
   external_brains (str[]) robot ids whose brain runs in a separate ``brain_node``
                           (replaced by RemoteBrain "ros_remote")
@@ -28,7 +29,7 @@ import time
 import yaml
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_SCENARIO = os.path.join(_ROOT, "configs", "scenarios", "orchard_default.yaml")
+DEFAULT_SCENARIO = os.path.join(_ROOT, "configs", "scenarios", "small_test.yaml")
 
 
 def build_sim(params: dict, node=None):
@@ -40,7 +41,7 @@ def build_sim(params: dict, node=None):
 
     bus_cfg = {"type": "ros", "node_name": params.get("node_name", "agsim_sim")}
     bus_cfg.update(yaml.safe_load(params.get("bus_yaml") or "") or {})
-    impl = params.get("sim_impl", "auto")
+    impl = params.get("sim_impl") or "real"
     sim = None
     if impl in ("auto", "real"):
         try:
@@ -131,7 +132,7 @@ def run(sim, bus, realtime_factor: float = 1.0, duration: float = 0.0) -> None:
 def _declare(node) -> dict:
     from rclpy.exceptions import ParameterUninitializedException
     from rclpy.parameter import Parameter
-    defs = {"scenario": "", "overrides": Parameter.Type.STRING_ARRAY, "sim_impl": "auto",
+    defs = {"scenario": "", "overrides": Parameter.Type.STRING_ARRAY, "sim_impl": "real",
             "fake_robots": "", "external_brains": Parameter.Type.STRING_ARRAY, "lockstep": False,
             "realtime_factor": 1.0, "duration": 0.0, "bus_yaml": "", "rviz_out": "",
             "remote_control_hz": 20.0}
@@ -167,6 +168,10 @@ def main(argv=None):
         run(sim, bus, float(params["realtime_factor"]), float(params["duration"]))
     except KeyboardInterrupt:
         pass
+    except Exception as e:  # noqa: BLE001
+        from rclpy.executors import ExternalShutdownException
+        if not isinstance(e, ExternalShutdownException):
+            raise
     finally:
         del srvs
         try:

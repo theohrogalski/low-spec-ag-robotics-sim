@@ -87,6 +87,9 @@ def robot_policy(st: dict, tools: dict[str, dict], cfg: dict) -> tuple[list[tupl
                 outcome = "success" if ls.get("status") == "success" else "failure"
                 if cur.get("kind") == "harvest_fruit" and cur.get("remaining_fruit"):
                     finished = False
+                if (cur.get("kind") == "scout_tree" and int(cur.get("side") or 0) == 0
+                        and int((ls.get("params") or {}).get("side", 0)) == 1):
+                    finished = False              # side 0 = both sides: scan side -1 next
                 if cur.get("kind") == "harvest_tree_side" and ls.get("status") == "success":
                     picked = (ls.get("result") or {}).get("picked")
                     asked = (ls.get("params") or {}).get("max_fruits")
@@ -118,6 +121,9 @@ def robot_policy(st: dict, tools: dict[str, dict], cfg: dict) -> tuple[list[tupl
                 d["z"] = float(tgt[2])
             ok = add("goto", d)
         elif k == "scout_tree":
+            if int(cur.get("side") or 0) == 0 and ls and ls.get("task_id") == cur["id"] \
+                    and ls.get("name") == "scan_tree" and int((ls.get("params") or {}).get("side", 0)) == 1:
+                side = -1                         # second half of a both-sides scout task
             ok = add("scan_tree", {"tree_id": int(cur.get("tree_id", -1)), "side": side})
         elif k == "harvest_tree_side":
             room = (cap - payload) if cap > 0 else 10
@@ -156,8 +162,11 @@ def followup_policy(messages: list[dict], tools: dict[str, dict]) -> tuple[list[
                 res = json.loads(block_get(b, "content", "") or "{}")
             except ValueError:
                 continue
-            for f in res.get("fruits", []):
-                if f.get("status") in ("confirmed", "failed", "candidate") and "pick_fruit" in tools:
+            rank = {"confirmed": 0, "candidate": 1, "failed": 2}      # prefer confirmed tracks
+            fruits = sorted((f for f in res.get("fruits", []) if f.get("status") in rank),
+                            key=lambda f: rank[f["status"]])
+            for f in fruits:
+                if "pick_fruit" in tools:
                     inp = _fit(tools["pick_fruit"].get("input_schema", {}), {"belief_id": int(f["id"])})
                     if inp is not None:
                         return [("pick_fruit", inp)], f"Picking nearest fruit {f['id']}."

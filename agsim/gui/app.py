@@ -46,9 +46,31 @@ def load_sim(cfg: str | None, overrides=None, demo: bool = False, seed: int | No
     return DemoScene(seed=42 if seed is None else seed), "DemoScene"
 
 
+def make_runner(sim, cfg=None, overrides=None, seed=None, mode="auto"):
+    """Runner for ``sim``. mode: ``process`` (real sim stepped in a child process; ``sim`` is then
+    only the shadow used for static geometry/robot specs), ``thread`` (background thread in this
+    process), ``inline`` (stepped in the render loop within a frame budget), ``auto`` (process for
+    the real Simulation, inline for DemoScene). Falls back to a thread if the process fails."""
+    if mode == "auto":
+        mode = "inline" if getattr(sim, "is_demo", False) or not cfg else "process"
+    if mode == "process":
+        try:
+            from .simproc import ProcessRunner
+            r = ProcessRunner(cfg, overrides, seed if seed is not None else getattr(sim, "seed", None))
+            try:
+                sim.close()               # the shadow never steps: release its resources (bus etc.)
+            except Exception:  # noqa: BLE001
+                pass
+            return r
+        except Exception as e:  # noqa: BLE001
+            print(f"[agsim-gui] sim process failed ({e}); stepping in a thread", file=sys.stderr)
+            mode = "thread"
+    return SimRunner(sim, threaded=(mode == "thread"))
+
+
 class App:
     def __init__(self, sim, ctx: moderngl.Context, size=(1280, 720), quality="medium",
-                 window=None, ui=True, threaded=None, target=None):
+                 window=None, ui=True, threaded=None, target=None, runner=None):
         from imgui_bundle import imgui, implot
 
         from . import theme
@@ -62,9 +84,13 @@ class App:
         self.target = target
         self.gl_info = f"{ctx.info.get('GL_RENDERER', '?')} · GL {ctx.version_code}"
         self.renderer = Renderer(ctx, quality)
-        if threaded is None:
-            threaded = not getattr(sim, "is_demo", False)
-        self.runner = SimRunner(sim, threaded=threaded)
+        if runner is None:
+            if threaded is None:
+                threaded = not getattr(sim, "is_demo", False)
+            runner = SimRunner(sim, threaded=threaded)
+        self.runner = runner
+        self.process_mode = type(runner).__name__ == "ProcessRunner"
+        self.bus = runner.bus if runner.bus is not None else getattr(sim, "bus", None)
         self.flags = OverlayFlags()
         self.selected = -1
         self.allocator = ((getattr(sim, "cfg", {}) or {}).get("coordination", {}) or {}).get(
@@ -74,6 +100,7 @@ class App:
         self._rec_dir = None
         self._rec_n = 0
         self._geom_version = None
+        self._snap_geom = None            # geometry_version last seen in a snapshot
         self.static = None
         self._load_static()
         self.builder = FrameBuilder(sim.robots)
@@ -117,21 +144,17 @@ class App:
             self.flags.belief_confirmed = True
 
     def reset(self, seed=None):
-        def do(s):
-            s.reset(seed)
-        self.runner.submit(do)
+        if self.process_mode and seed is not None and seed != getattr(self.sim, "seed", None):
+            self.sim.reset(seed)          # shadow sim: regenerate the same orchard as the child
+            self._load_static()
+            self.builder = FrameBuilder(self.sim.robots)
+        self.runner.call("reset", seed)
         self.dashboard.hist.reset()
-        self._geom_version = None
 
     def prewarm(self, seconds: float) -> None:
         """Advance the sim ``seconds`` (blocking) while recording metric history."""
-        dt = self.runner.dt
-        every = max(1, int(round(0.5 / dt)))
-        for i in range(int(seconds / dt)):
-            self.sim.step()
-            if i % every == 0:
-                self.dashboard.record(self.sim.snapshot())
-        self.runner._take_snapshot(force=True)
+        for snap in self.runner.prewarm(seconds):
+            self.dashboard.record(snap)
 
     # ------------------------------------------------------------ capture
     def read_frame(self) -> np.ndarray:
@@ -252,14 +275,17 @@ class App:
         t1 = time.perf_counter()
         prof["sim (inline)"] = (t1 - t0) * 1000
         snap = self.runner.snapshot()
-        if snap is not None and snap.get("geometry_version", self._geom_version) != self._geom_version:
-            self._load_static()
+        gv = None if snap is None else snap.get("geometry_version")
+        if gv is not None and gv != self._snap_geom:
+            if self._snap_geom is not None and not self.process_mode:
+                self._load_static()       # in-process sim regenerated its geometry
+            self._snap_geom = gv
         if self.window is not None:
             self._mouse()
         w, h = self.size
         rs = (snap or {}).get("robots") or []
         self.cam_state = self.camera.update(dt, rs, w / max(h, 1))
-        fr = self.builder.build(snap or {}, self.flags, self.selected, getattr(self.sim, "bus", None),
+        fr = self.builder.build(snap or {}, self.flags, self.selected, self.bus,
                                 self.static.ground_z)
         fr.focus = self.cam_state.target
         t2 = time.perf_counter()
@@ -397,6 +423,8 @@ def build_parser():
     p.add_argument("--warmup", type=float, default=None,
                    help="sim seconds to run before the first frame (default 40 demo / 0 real)")
     p.add_argument("--vsync", action="store_true")
+    p.add_argument("--sim-mode", default="auto", choices=["auto", "process", "thread", "inline"],
+                   help="where the sim steps (auto: child process for the real sim, inline for demo)")
     return p
 
 
@@ -413,9 +441,11 @@ def main(argv=None) -> int:
                             ui=not args.no_ui, camera=args.camera, select=args.select, prewarm=wu)
         print(path)
         return 0
+    runner = make_runner(sim, cfg if not getattr(sim, "is_demo", False) else None, args.overrides,
+                         args.seed, args.sim_mode)
     win, ctx = create_window(args.width, args.height, "AgSim — orchard harvesting simulator",
                              vsync=args.vsync)
-    app = App(sim, ctx, (args.width, args.height), args.quality, window=win, ui=True)
+    app = App(sim, ctx, (args.width, args.height), args.quality, window=win, ui=True, runner=runner)
     if wu > 0:
         app.prewarm(wu)
     app.runner.speed = args.speed

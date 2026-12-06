@@ -86,8 +86,8 @@ def quad_step(p, v, R, w, f, v_int, st, J, Jinv, mixer, alloc, fmax, prm, vref, 
         yaw = math.atan2(R[1, 0], R[0, 0])
         yd = st[0] + rref * dt
         dy = (yd - yaw + math.pi) % (2 * math.pi) - math.pi
-        if abs(dy) > 0.5:
-            yd = yaw + math.copysign(0.5, dy)
+        if abs(dy) > 0.1:          # yaw set-point anti-windup (was 0.5 rad: with yaw-last
+            yd = yaw + math.copysign(0.1, dy)   # allocation saturating it overshot 80 %)
         st[0] = yd
         c0, c1 = math.cos(yd), math.sin(yd)
         # b2 = b3 x b1c (b1c = (c0, c1, 0))

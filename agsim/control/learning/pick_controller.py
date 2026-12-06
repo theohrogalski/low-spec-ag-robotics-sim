@@ -10,7 +10,7 @@ and maps the action to a ``Command``:
   action back out. z stays up.
 * ee motion: ``ee_target = ee + R(yaw) a[:3] * V_MAX * dt_cmd`` with
   dt_cmd = 1/control_hz scaled by ``step_scale`` (PickEnv: 0.5 m/s * 0.1 s).
-* tool: not grasped -> 'close' if a[3] > 0 else 'open';
+* tool: not grasped -> 'close' if a[3] > 0 and |ee - fruit| <= close_dist else 'open';
   grasped -> 'pull' with pull_dir = R(yaw) unit(a[:3]) and
   pull_force = (a[4]+1)/2 * F_MAX (N), or 'open' if a[3] < -0.5.
 
@@ -32,8 +32,9 @@ def rotz(yaw: float) -> np.ndarray:
 
 
 class PickPolicyController:
-    def __init__(self, policy_fn, control_hz: float = 10.0, horizon_s: float = 8.0):
+    def __init__(self, policy_fn, control_hz: float = 10.0, horizon_s: float = 8.0, close_dist: float = 0.045):
         self.policy_fn = policy_fn
+        self.close_dist = float(close_dist)   # PickEnv semantics: 'close' only grasps within r + 1.5 cm
         self.dt = 1.0 / float(control_hz)
         self.horizon_s = horizon_s
         self.reset()
@@ -70,7 +71,8 @@ class PickPolicyController:
                         float(grasped), self.last_force, ripeness, occlusion, tf,
                         float(stem_axis is not None), b_ax)
 
-    def action_to_command(self, a: np.ndarray, ee: np.ndarray, grasped: bool, base: Command | None = None) -> Command:
+    def action_to_command(self, a: np.ndarray, ee: np.ndarray, grasped: bool, base: Command | None = None,
+                          fruit: np.ndarray | None = None) -> Command:
         a = np.clip(np.asarray(a, float).ravel(), -1, 1)
         R = rotz(self.yaw or 0.0)
         cmd = Command() if base is None else base
@@ -88,7 +90,11 @@ class PickPolicyController:
                 cmd.tool, self.last_force = "close", 0.0
             cmd.ee_target = np.asarray(ee, float) + R @ step * 0.3
         else:
-            cmd.tool = "close" if a[3] > 0 else "open"
+            # PickEnv: grip>0 only grasps when the fruit is within reach, otherwise the gripper
+            # stays open. Robots whose 'close' acts immediately (closes on air) would miss, so
+            # the close is gated by distance (ee-fruit-centre <= close_dist) when fruit is known.
+            near = fruit is None or float(np.linalg.norm(np.asarray(fruit, float) - ee)) <= self.close_dist
+            cmd.tool = "close" if (a[3] > 0 and near) else "open"
             cmd.ee_target = np.asarray(ee, float) + R @ step
             self.last_force = 0.0
         return cmd
@@ -96,7 +102,7 @@ class PickPolicyController:
     def command(self, t, ee, fruit, grasped=False, base: Command | None = None, **feat) -> Command:
         o = self.features(t, ee, fruit, grasped=grasped, **feat)
         a = np.asarray(self.policy_fn(o))[0]
-        return self.action_to_command(a, ee, grasped, base)
+        return self.action_to_command(a, ee, grasped, base, fruit=fruit)
 
 
 def env_action_from_command(cmd: Command, ee: np.ndarray, yaw: float, dt: float, grasped: bool) -> np.ndarray:

@@ -8,7 +8,8 @@ returns ``{name: Sensor}``.
               render off) + detector (fruit_detector)
     ground  : imu (adis16470), gnss, wheel_odom (tracked/skid/ackermann preset by
               kind), lidar2d (+ lidar3d on large_4w), battery, camera + detector,
-              ft_sensor if the robot has arms
+              ft_sensor + side pick detectors detector_left/right (topics
+              camera_{left,right}/detections) if the robot has arms
 * ``sensor_cfgs`` (dict name -> cfg dict, or list of cfgs with ``name``)
   is deep-merged over the defaults; a cfg ``None`` / ``{"enabled": False}``
   removes/disables a default. Each cfg has ``type`` (registry "sensor" name).
@@ -24,6 +25,7 @@ returns ``{name: Sensor}``.
 from __future__ import annotations
 
 import copy
+import math
 
 import numpy as np
 
@@ -78,6 +80,18 @@ def default_sensor_cfgs(kind: str, n_arms: int = 0) -> dict:
         out["lidar3d"] = {"type": "lidar3d", "rate_hz": 10.0, "mount_xyz": (0.0, 0.0, 2.2)}
     if n_arms > 0:
         out["wrist_ft"] = {"type": "ft_sensor", "rate_hz": 100.0}
+        # Side-looking pick cameras (eye-to-hand) covering the arm workspace on both
+        # sides: the forward camera cannot see the canopy beside the robot, and fruit
+        # must be re-detected at pick time (belief positions carry the localisation
+        # drift between scan and pick). Mast-mounted (D435-like 87 deg HFOV), pitched
+        # up ~11 deg: at 0.8 m from the canopy they cover ~0.6-1.9 m fruit height.
+        large = "large" in k
+        for side, sgn in (("left", 1.0), ("right", -1.0)):
+            out[f"detector_{side}"] = dict(
+                CAMERA_COMMON, type="fruit_detector", rate_hz=5.0, max_range=2.5, hfov_deg=87.0,
+                topic=f"camera_{side}/detections", mount_override=True,
+                mount_xyz=(0.0, sgn * (0.8 if large else 0.3), 1.6 if large else 1.0),
+                mount_rpy=(0.0, -0.1 if large else -0.2, sgn * math.pi / 2))
     return out
 
 

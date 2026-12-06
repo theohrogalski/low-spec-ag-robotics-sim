@@ -186,3 +186,35 @@ def test_power_model():
     E0 = r.state.energy_used_j
     drive(r, env, Command(twist=Twist(vx=0.8, wz=0.3)), 100)
     assert abs(r.state.energy_used_j - E0 - expect * 1.0) < 1e-6
+
+
+class _BumpyEnv(MockEnv):
+    """Sinusoidal 4 cm terrain so roll/pitch change while the robot turns."""
+
+    def terrain_height(self, x, y):
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        return 0.04 * np.sin(2.1 * x) * np.cos(1.7 * y) + 0.02 * np.sin(3.3 * y + 0.5)
+
+
+@pytest.mark.parametrize("name", ["small_4w_arm", "tank_arm"])
+def test_omega_body_is_true_body_rate_on_rough_ground(name):
+    """Regression (2026-12-06): omega_body was (droll, dpitch, dyaw) Euler-angle rates,
+    which are not body rates once roll/pitch != 0; spinning on rough ground leaked
+    -sin(pitch)*dyaw into wx and drove the EKF gyro bias / yaw off by > 30 deg.
+    Oracle: integrating omega_body (R <- R Exp(w dt)) reproduces the attitude."""
+    from scipy.spatial.transform import Rotation
+    r = make_robot(name, "g", 0, {"pose": (0.3, 0.2, 0, 0, 0, 0)})
+    env = _BumpyEnv()
+    r.apply_command(Command(twist=Twist(vx=0.2, wz=1.0)))
+    r.step(DT, env)
+    R = r.state.pose.rotation_matrix()
+    max_rate_err = 0.0
+    for _ in range(300):
+        r.step(DT, env)
+        w = r.state.omega_body
+        R = R @ Rotation.from_rotvec(np.asarray(w) * DT).as_matrix()
+        max_rate_err = max(max_rate_err, float(np.linalg.norm(
+            np.array([r.state.twist.wx, r.state.twist.wy, r.state.twist.wz]) - w)))
+    err = Rotation.from_matrix(R.T @ r.state.pose.rotation_matrix()).magnitude()
+    assert err < 1e-9, err
+    assert max_rate_err < 1e-12            # twist angular == omega_body
