@@ -141,3 +141,14 @@ def test_oracle_detector():
     det = FruitDetectorSensor(dict(CAM, model="oracle"), mount_xyz=(0, 0, 1.0))
     ids = sorted(d.fruit_id for d in det.update(0, FakeRobot(), env).detections)
     assert ids == [0, 2, 3, 4, 5, 6, 7]
+
+
+def test_camera_pose_always_filled_even_without_detections():
+    """Contract (control-classical): camera_pose = camera_link pose (x,y,z,r,p,y, map) on every frame."""
+    env = FakeEnv(fruits=make_fruits(np.array([[-5.0, 0, 1.0]])), vis=np.ones(1))   # behind -> none
+    r = FakeRobot(pose=Pose(2.0, 3.0, 0.0, 0, 0, math.pi / 2))
+    det = FruitDetectorSensor(dict(CAM), mount_xyz=(0.5, 0, 1.0), mount_rpy=(0, 0.2, 0))
+    m = det.update(0.0, r, env)
+    assert m.detections == []
+    assert m.camera_pose.shape == (6,)
+    assert np.allclose(m.camera_pose, [2.0, 3.5, 1.0, 0.0, 0.2, math.pi / 2], atol=1e-9)

@@ -619,6 +619,10 @@ class Simulation:
                 continue
             ad = self._est[rid]
             ad.predict(t, r)
+            lp = _last_pick(r)
+            if lp is not None and self._latest[rid].get("tool") is not lp:
+                self._latest[rid]["tool"] = lp       # last PickOutcome (control-classical request)
+                self._new[rid]["tool"] = lp
             obs = self._observation(r)
             cmd = self.brains[rid].act(obs)
             if cmd is None:
@@ -960,6 +964,17 @@ class Simulation:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def _last_pick(robot):
+    """Robot's last pick outcome if the robots team exposes it (state.last_pick /
+    robot.last_pick / robot.last_pick_outcome); None otherwise."""
+    lp = getattr(robot.state, "last_pick", None)
+    if lp is None:
+        lp = getattr(robot, "last_pick", None)
+    if lp is None:
+        lp = getattr(robot, "last_pick_outcome", None)
+    return lp
 
 
 def _task_str(task) -> str:

@@ -15,14 +15,15 @@
   - agsim/sensors/__init__.py — imports all modules.
   - agsim/sensors/msgs.py — APPENDED: OdometryMsg.twist_cov (default), AltitudeMsg (baro).
   - tests/unit/sensors/sensor_fakes.py — FakeRobot / FakeEnv / make_fruits / wall_geometry.
-- Tests written & passing: test_sensors_imu.py (9), test_sensors_gnss.py (8), test_sensors_lidar.py (6), test_sensors_camera.py (7), test_sensors_detector.py (9).
-- In progress: tests for odometry/misc/factory and estimator NEES.
-- Last test run: `pytest -q tests/unit/sensors -p no:cacheprovider` → 39 passed @ 2026-12-05T22:03
+- Tests: tests/unit/sensors/test_sensors_{imu,gnss,lidar,camera,detector,odom_misc,estimation,factory}.py + ekf_harness.py, sensor_fakes.py.
+- Docs: docs/teams/sensors.md (models, sources, verification numbers, perf, limitations, contract requests).
+- Integration-checked against real robots (URDF sensor_frames) + real orchard env (scratchpad script).
+- In progress: nothing — scope complete; final report sent.
+- Last test run: `pytest -q tests/unit/sensors -p no:cacheprovider` → 65 passed @ 2026-12-05T22:11
 ## Next steps               (ordered; rewrite in place)
-1. Write tests/unit/sensors/test_sensors_{odom_misc,factory,estimation}.py.
-2. Fix whatever they reveal; measure us/update per sensor.
-3. docs/teams/sensors.md (design, params+sources, verification numbers, limitations, contract requests).
-4. Final report to coordinator.
+1. (optional) online odometry-scale / mag-bias states in EKF; LiDAR motion distortion.
+2. Re-measure detector cost once world team switches fruit_visibility to the fast raycaster.
+3. React to runtime/ros feedback on extra_msgs / AltitudeMsg.
 ## Decisions & rationale    (append)
 - Bias instability = sum of 3 GM processes — a single GM gives a hump not the flat Allan floor datasheets quote.
 - ADIS16470 preset bits=32 — 16-bit quantisation at +-2000 dps (1e-3 rad/s LSB) >> bias (4e-5) and erases it without dither.
@@ -30,11 +31,18 @@
 - Geometry culling only for numpy reference backend — fast backends cache acceleration structures per SceneGeometry object.
 - Detector reports world positions with the TRUE camera pose unless sensor.set_pose_provider(fn) is used.
 - Camera disabled unless render_images: true (detector does not need images).
+- EKF consistency: odom considered scale term (2%|v|)^2*10, AHRS-yaw covariance floor 2 deg — correlated errors fused as white made NEES ~15-28.
+- Factory prefers exact URDF frames (camera_link, imu_link, gnss_link, lidar_link, arm0_tcp); ignores optical/wrist frames.
+- Detector NMS vectorised (was 15% of detector time).
 ## Contract requests / cross-team notes   (append)
 - runtime: rgbd_camera returns ImageMsg on camera/rgb and puts DepthMsg in sensor.extra_msgs {'camera/depth': msg} — please publish extra_msgs too.
 - runtime: call detector.set_pose_provider(lambda: estimator.pose_est) for information hygiene.
 - ros: new AltitudeMsg + OdometryMsg.twist_cov in agsim/sensors/msgs.py need converters.
+- control-classical: camera_pose always filled (incl. zero detections) — guaranteed + tested.
+- world: fruit_visibility uses numpy raycaster -> ~80% of detector time.
 - robots: RobotState.accel_body assumed to be specific force incl. gravity (+9.81 z at rest); twist assumed body frame for all kinds.
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T20:54:50-05:00 — Read contracts; wrote all sensor modules, estimator, factory, fakes. Found numba LLVM crash -> use perf workaround. Allan check revealed quantisation issue -> fixed. Next: tests.
 - 2026-12-05T22:03 — IMU/GNSS/LiDAR/camera/detector verification tests pass. Fixed ecef_to_geodetic pole singularity; LiDAR test tolerates reflectivity-dropout tail.
+- 2026-12-05T22:11 — EKF NEES fixed; factory/odom/misc/estimation tests; real-robot+orchard integration run; docs/teams/sensors.md written. 64 tests pass.
+- 2026-12-05T22:11 — control-classical request: camera_pose on every frame; added test, documented.

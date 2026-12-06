@@ -35,7 +35,9 @@ re-sampled from a real ``FruitField`` with :meth:`PickEnv.set_fruit_population`)
 * Grip slip: if F > ``F_slip`` (U(30,45) N) the fruit slips out of the gripper
   (grasp lost, bruise +0.1, reward -1).
 * Cluster neighbours (0..3, at 6.5-10 cm, same branch): (a) knocked off by
-  the snap-back when the target detaches if ``F * exp(-d/0.06) > F_nb``;
+  the snap-back when the target detaches with probability
+  ``min(0.8, 0.35 * F / F_nb * prox)``, prox = 1 if touching
+  (d < 1.15 (r + r_nb)) else 0.4 (same as the world model);
   (b) knocked off with prob 0.5 per step if the end effector (sphere r_ee=2 cm)
   touches them faster than 0.25 m/s.
 * Occluders: 3-6 leaf spheres (pushable, cause observation noise
@@ -81,6 +83,7 @@ DT = 0.1
 F_MAX = 50.0
 R_EE = 0.02
 MAX_NB = 3
+KNOCK_COEFF = 0.35          # world default knock_coeff
 N_LEAF = 6
 OBS_NAMES = (["fruit_rel_x", "fruit_rel_y", "fruit_rel_z", "fruit_vx", "fruit_vy", "fruit_vz",
               "stem_x", "stem_y", "stem_z", "branch_rel_x", "branch_rel_y", "branch_rel_z",
@@ -405,9 +408,12 @@ class PickEnv:
         self.force = np.where(drop, 0.0, self.force)
         self.ee = np.where(drop[:, None], self.ee - np.array([0.03, 0.0, 0.0]), self.ee)
         self.defl = np.where(drop[:, None], 0.0, self.defl)
-        # snap-back knock-off of neighbours at detachment
+        # snap-back knock-off of neighbours at detachment (world model, env.py _knock_neighbours):
+        # p = min(0.8, knock_coeff * F / F_nb * prox), prox = 1 touching (d < 1.15 (r_i + r_j)) else 0.4
         dnb = np.linalg.norm(self.nb_pos - (self.anchor0 + self.L[:, None] * self.u0)[:, None], axis=-1)
-        snap = detach[:, None] & self.nb_alive & (F[:, None] * np.exp(-dnb / 0.06) > self.nb_force)
+        prox = np.where(dnb < 1.15 * 2 * self.radius[:, None], 1.0, 0.4)
+        p_knock = np.minimum(0.8, KNOCK_COEFF * F[:, None] / self.nb_force * prox)
+        snap = detach[:, None] & self.nb_alive & (r.random((n, MAX_NB)) < p_knock)
         self.nb_alive &= ~snap
         k2 = snap.sum(1)
         self.knocked += k2

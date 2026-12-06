@@ -154,3 +154,16 @@ def test_profiler_optional():
     sim.run(1.0)
     prof = sim.perf().get("profile_ms")
     assert prof is None or {"physics", "sensors", "brains"} <= set(prof)
+
+
+def test_last_pick_outcome_exposed_as_tool_sensor():
+    from agsim.world.base import PickOutcome
+    sim = Simulation(F.fake_cfg())
+    r = sim.robot_by_id["ground_0"]
+    out = PickOutcome(True, "detached")
+    r.state.last_pick = out
+    seen = []
+    orig = sim.brains["ground_0"].act
+    sim.brains["ground_0"].act = lambda obs: (seen.append((obs.sensors.get("tool"), obs.new_msgs.get("tool"))), orig(obs))[1]
+    sim.run(0.5)
+    assert seen[0] == (out, out) and seen[-1] == (out, None)
