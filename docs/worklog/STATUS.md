@@ -33,6 +33,13 @@ Branch `dev` (master is empty/unborn). Integrator-only commits: milestone commit
 - control_classical — DONE (reviewed). 8 skills (strict schemas), fsm/bt/mpc/hybrid on shared executor; 98 tests pass (integrator re-ran). Tested on fakes only. Contract requests forwarded to robots (tool outcome in obs.sensors['tool'], release semantics, charging, spec.params min_turn_radius/arm_mounts/bin_offset), sensors (DetectionsMsg.camera_pose map frame), runtime (task fruit_ids = belief ids; side 0 = both).
 - control_agentic — DONE (reviewed). Backends anthropic/ollama/openai_compat/hf_local/mock, normalisation+retry, validator, llm brain, llm allocator, bench hook; 291 tests pass (integrator re-ran). No real model calls made (no credentials/servers). INTEGRATION ISSUE: full-sim 150 s run, all 8 robots llm/mock → 0 fruit harvested (2 tasks done, 10 failed) and 150 s sim took 240 s wall. Not yet compared with fsm baseline — investigate at integration.
 - sensors — DONE (reviewed). IMU/GNSS/odom/lidar2d/3d/rgbd/detector/battery/ft/baro + 15-state ES-EKF + factory; statistically verified vs datasheets (Allan, KS, NEES, recall curve); 65 tests pass (integrator re-ran). Perf hotspot: drone detector ~68 ms/frame, 80% in world.fruit_visibility using numpy raycaster → world must use get_raycaster(compute.raycaster). Requests forwarded to runtime (depth via extra_msgs, set_pose_provider(est), build_estimator_for, step robots before first sensor update), ros (AltitudeMsg, twist_cov), world (fast raycaster), robots (confirm twist linear is body frame for drones).
+- runtime — DONE (reviewed). Simulation, belief fusion, market/decentralized coordinators, greedy/hungarian/auction allocators, recorder+loader+imitation dataset, agsim-run/sweep/report, 6 scenario configs; 167 tests pass. BLOCKERS for integration: (1) small_test 180 s → 0 fruit harvested (picks never succeed; scan side ~40 s) — owners robots/control_classical/world; (2) default scenario 0.8× real time (sensors 11.7 ms/step, physics 1.5 ms) — target ≥10×; small_test 6.6×. ROS bridge reads est.pose (should be pose_est) — forwarded.
+
+## Phase 2 (integration) plan
+1. Wait for world + robots to finish (they change the pick path).
+2. Harvest debug: trace one pick end-to-end on small_test with fsm; fix until fruit reach bins.
+3. Perf pass on default scenario to ≥10× (fast raycaster in visibility, sensor rates/decimation, detector culling).
+4. Then black-box auditors, GUI on real sim, pptx.
 
 ## Resume instructions (if the integrator session is lost)
 0. `git log --oneline` on `dev` to see the last checkpoint.
