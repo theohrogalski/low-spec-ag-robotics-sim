@@ -35,6 +35,14 @@ Branch `dev` (master is empty/unborn). Integrator-only commits: milestone commit
 - sensors — DONE (reviewed). IMU/GNSS/odom/lidar2d/3d/rgbd/detector/battery/ft/baro + 15-state ES-EKF + factory; statistically verified vs datasheets (Allan, KS, NEES, recall curve); 65 tests pass (integrator re-ran). Perf hotspot: drone detector ~68 ms/frame, 80% in world.fruit_visibility using numpy raycaster → world must use get_raycaster(compute.raycaster). Requests forwarded to runtime (depth via extra_msgs, set_pose_provider(est), build_estimator_for, step robots before first sensor update), ros (AltitudeMsg, twist_cov), world (fast raycaster), robots (confirm twist linear is body frame for drones).
 - runtime — DONE (reviewed). Simulation, belief fusion, market/decentralized coordinators, greedy/hungarian/auction allocators, recorder+loader+imitation dataset, agsim-run/sweep/report, 6 scenario configs; 167 tests pass. BLOCKERS for integration: (1) small_test 180 s → 0 fruit harvested (picks never succeed; scan side ~40 s) — owners robots/control_classical/world; (2) default scenario 0.8× real time (sensors 11.7 ms/step, physics 1.5 ms) — target ≥10×; small_test 6.6×. ROS bridge reads est.pose (should be pose_est) — forwarded.
 
+- world — DONE (reviewed later in integration). OrchardEnv, 4 architectures, 4 crops, pendulum/branch dynamics, pick physics, visibility (standard 36% fully hidden; ordering standard<v_trellis<wall); 42 tests.
+
+## 2026-12-06 consolidation (user request: ~3 sub-agents)
+After 3rd usage-limit stop, the 10 team agents are retired. Three consolidated agents continue, each reading the team worklogs it inherits:
+- **A core-integration**: world, robots, sensors, runtime, control_classical, perf. Finish robots docs; outstanding contract wiring; HARVEST DEBUG (small_test harvests 0); PERF to ≥10× RT on orchard_default. Log: docs/worklog/agent_core.md
+- **B ml-agents**: control_learning (finish tests/docs/checkpoints) + control_agentic; integrate rl/diffusion/vla/llm/hybrid brains into real sim once A gets harvesting. Log: docs/worklog/agent_ml.md
+- **C interfaces**: ros (live tests, real sim, pose_est fix, docs) + gui (dashboard/app/real sim/bench/screenshots/docs). Log: docs/worklog/agent_interfaces.md
+
 ## Phase 2 (integration) plan
 1. Wait for world + robots to finish (they change the pick path).
 2. Harvest debug: trace one pick end-to-end on small_test with fsm; fix until fruit reach bins.
