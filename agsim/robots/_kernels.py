@@ -191,3 +191,124 @@ def quad_step(p, v, R, w, f, v_int, st, J, Jinv, mixer, alloc, fmax, prm, vref, 
     out[9] = R[0, 2] * v[0] + R[1, 2] * v[1] + R[2, 2] * v[2]
     out[10] = fsum
     out[11] = takeoff
+
+
+# ====================================================================== serial arms
+@njit(cache=True)
+def _motion(axis, typ, q, M):
+    """Fill 4x4 joint motion transform M."""
+    for a in range(4):
+        for b in range(4):
+            M[a, b] = 1.0 if a == b else 0.0
+    if typ == 0:
+        x, y, z = axis[0], axis[1], axis[2]
+        c, s = math.cos(q), math.sin(q)
+        C = 1.0 - c
+        M[0, 0] = c + x * x * C
+        M[0, 1] = x * y * C - z * s
+        M[0, 2] = x * z * C + y * s
+        M[1, 0] = y * x * C + z * s
+        M[1, 1] = c + y * y * C
+        M[1, 2] = y * z * C - x * s
+        M[2, 0] = z * x * C - y * s
+        M[2, 1] = z * y * C + x * s
+        M[2, 2] = c + z * z * C
+    else:
+        M[0, 3] = axis[0] * q
+        M[1, 3] = axis[1] * q
+        M[2, 3] = axis[2] * q
+
+
+@njit(cache=True)
+def chain_fk(origins, axes, types, T_mount, T_tip, q, frames, tip):
+    """frames[i] = joint i frame (after origin, before motion) in base_link; tip = tcp (4,4)."""
+    n = q.shape[0]
+    T = T_mount.copy()
+    M = np.empty((4, 4))
+    for i in range(n):
+        T = T @ origins[i]
+        frames[i, :, :] = T
+        _motion(axes[i], types[i], q[i], M)
+        T = T @ M
+    tip[:, :] = T @ T_tip
+
+
+@njit(cache=True)
+def chain_jacobian(origins, axes, types, T_mount, T_tip, q, J, p):
+    n = q.shape[0]
+    frames = np.empty((n, 4, 4))
+    tip = np.empty((4, 4))
+    chain_fk(origins, axes, types, T_mount, T_tip, q, frames, tip)
+    p[0], p[1], p[2] = tip[0, 3], tip[1, 3], tip[2, 3]
+    for i in range(n):
+        F = frames[i]
+        a = axes[i]
+        z0 = F[0, 0] * a[0] + F[0, 1] * a[1] + F[0, 2] * a[2]
+        z1 = F[1, 0] * a[0] + F[1, 1] * a[1] + F[1, 2] * a[2]
+        z2 = F[2, 0] * a[0] + F[2, 1] * a[1] + F[2, 2] * a[2]
+        if types[i] == 0:
+            r0, r1, r2 = p[0] - F[0, 3], p[1] - F[1, 3], p[2] - F[2, 3]
+            J[0, i] = z1 * r2 - z2 * r1
+            J[1, i] = z2 * r0 - z0 * r2
+            J[2, i] = z0 * r1 - z1 * r0
+        else:
+            J[0, i], J[1, i], J[2, i] = z0, z1, z2
+
+
+@njit(cache=True)
+def _dls(J, e, lam2, blocked):
+    """dq = Jb^T (Jb Jb^T + lam2 I)^-1 e with blocked columns zeroed; also returns pinv-projector data."""
+    n = J.shape[1]
+    Jb = J.copy()
+    for i in range(n):
+        if blocked[i]:
+            Jb[0, i] = Jb[1, i] = Jb[2, i] = 0.0
+    A = Jb @ Jb.T
+    for k in range(3):
+        A[k, k] += lam2
+    Ainv = np.linalg.inv(A)
+    return Jb, Ainv
+
+
+@njit(cache=True)
+def arm_track(origins, axes, types, T_mount, T_tip, q, target, lo, hi, vmax, home, kp, ee_vmax, lam,
+              null_gain, null_on, dt, q_out, qd_out):
+    """One resolved-rate DLS step toward target (base_link). Writes q_out, qd_out; returns |error|."""
+    n = q.shape[0]
+    J = np.empty((3, n))
+    p = np.empty(3)
+    chain_jacobian(origins, axes, types, T_mount, T_tip, q, J, p)
+    e = target - p
+    err = math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2])
+    v = kp * e
+    nv = kp * err
+    if nv > ee_vmax:
+        v *= ee_vmax / nv
+    lam2 = lam * lam
+    blocked = np.zeros(n, np.bool_)
+    Jb, Ainv = _dls(J, v, lam2, blocked)
+    dq = Jb.T @ (Ainv @ v)
+    any_b = False
+    for i in range(n):
+        if (q[i] <= lo[i] + 1e-9 and dq[i] < 0) or (q[i] >= hi[i] - 1e-9 and dq[i] > 0):
+            blocked[i] = True
+            any_b = True
+    if any_b:
+        Jb, Ainv = _dls(J, v, lam2, blocked)
+        dq = Jb.T @ (Ainv @ v)
+    if null_on and n > 3 and null_gain > 0:
+        Jp = Jb.T @ Ainv                       # n x 3
+        z = null_gain * (home - q)
+        dq += z - Jp @ (Jb @ z)
+    ratio = 0.0
+    for i in range(n):
+        r = abs(dq[i]) / vmax[i]
+        if r > ratio:
+            ratio = r
+    if ratio > 1.0:
+        dq /= ratio
+    for i in range(n):
+        qn = min(max(q[i] + dq[i] * dt, lo[i]), hi[i])
+        q_out[i] = qn
+        qd_out[i] = (qn - q[i]) / dt
+    return err

@@ -8,7 +8,6 @@ import socket
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-import numpy as np
 import pytest
 
 from agsim.control.llm.agent import AgentSession, ToolOutcome
@@ -235,8 +234,10 @@ def test_malformed_then_retry_with_feedback_end_to_end():
         sys = robot_system_prompt("r", "small_4w", ("harvest",), NAMES)
         s1 = AgentSession(be, sys, TOOLS, max_format_retries=1, max_inner_steps=4)
         r1 = s1.run_decision(state_message({"t": 0}), ex)
-        assert r1.malformed == 1 and r1.format_retries == 1
+        # one retry allowed: bad args -> feedback -> unknown tool -> retries exhausted, results owed
+        assert r1.malformed == 2 and r1.format_retries == 1 and r1.llm_calls == 2
         assert r1.calls[0]["malformed"] and r1.calls[1]["name"] == "teleport" and r1.calls[1]["malformed"]
+        assert s1.pending and s1.pending[0]["is_error"]
         fb = srv.requests[1]["body"]["messages"][-1]
         assert fb["role"] == "tool" and fb["content"].startswith("ERROR: Malformed call")
         s2 = AgentSession(be, sys, TOOLS, max_format_retries=1)
@@ -297,4 +298,3 @@ def test_brain_with_ollama_server_down_falls_back():
     run(b, 3.0, [])
     assert b.trace[0]["fallback"] == "unavailable" and b.trace[0]["calls"]
     assert b.llm_metrics()["fallbacks"] >= 1
-    del np

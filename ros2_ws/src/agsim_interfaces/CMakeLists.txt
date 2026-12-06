@@ -7,6 +7,7 @@ find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/Altitude.msg"
   "msg/FruitDetection.msg"
   "msg/FruitDetections.msg"
   "msg/FruitBelief.msg"

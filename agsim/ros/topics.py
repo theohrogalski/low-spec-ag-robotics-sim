@@ -19,7 +19,8 @@ topic                              type                              QoS
 /<rid>/**/{gnss,gps,fix,navsat}    sensor_msgs/NavSatFix             sensor
 /<rid>/**/odom*                    nav_msgs/Odometry                 sensor
 /<rid>/**/battery                  sensor_msgs/BatteryState          sensor
-/<rid>/**/{wrench,ft,force_torque} geometry_msgs/WrenchStamped       sensor
+/<rid>/**/*{wrench,ft,force_torque} geometry_msgs/WrenchStamped      sensor  (e.g. wrist_ft)
+/<rid>/{baro,altitude}             agsim_interfaces/Altitude         sensor
 /<rid>/robot_description           std_msgs/String                   reliable, latched
 /<rid>/robot_info                  std_msgs/String (JSON)            reliable, latched
 /<rid>/brain_obs                   agsim_interfaces/RobotStatus      reliable 10
@@ -57,7 +58,7 @@ from std_msgs.msg import Bool, String  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
 from visualization_msgs.msg import MarkerArray  # noqa: E402
 
-from agsim_interfaces.msg import (FleetMetrics, FleetStatus, FruitBelief,  # noqa: E402
+from agsim_interfaces.msg import (Altitude, FleetMetrics, FleetStatus, FruitBelief,  # noqa: E402
                                   FruitDetections, HarvestEvent, RobotCommand, RobotStatus,
                                   SafetyViolations, TaskArray)
 
@@ -99,10 +100,11 @@ TOPIC_TABLE: list[tuple[re.Pattern, type, QoSProfile]] = [(re.compile(p), t, q) 
     (r"/(gnss|gps|fix|navsat)$", NavSatFix, SENSOR_QOS),
     (r"/odom[^/]*$", Odometry, SENSOR_QOS),
     (r"/battery$", BatteryState, SENSOR_QOS),
-    (r"/(wrench|ft|force_torque)$", WrenchStamped, SENSOR_QOS),
+    (r"/[^/]*(wrench|ft|force_torque)$", WrenchStamped, SENSOR_QOS),
+    (r"/(baro|altitude|barometer)$", Altitude, SENSOR_QOS),
 ]]
 
-_SENSOR_TYPES = {Image, LaserScan, PointCloud2, Imu, NavSatFix, Odometry, BatteryState,
+_SENSOR_TYPES = {Altitude, Image, LaserScan, PointCloud2, Imu, NavSatFix, Odometry, BatteryState,
                  WrenchStamped, CameraInfo}
 
 

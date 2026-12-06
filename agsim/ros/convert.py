@@ -23,6 +23,7 @@ NavSatMsg              sensor_msgs/NavSatFix                    enu/fix_type/num
 OdometryMsg            nav_msgs/Odometry                        yes (rpy via quaternion)
 BatteryMsg             sensor_msgs/BatteryState                 yes (percentage 0..1)
 ForceTorqueMsg         geometry_msgs/WrenchStamped              yes
+AltitudeMsg (baro)     agsim_interfaces/Altitude                yes
 Command                agsim_interfaces/RobotCommand            yes
 Task / list[Task]      agsim_interfaces/HarvestTask / TaskArray yes (meta as JSON)
 FruitBelief            agsim_interfaces/FruitBelief             yes (dtype per field)
@@ -72,13 +73,13 @@ from sensor_msgs.msg import (BatteryState, CameraInfo, Image, Imu, LaserScan, Na
 from std_msgs.msg import Bool, Header as RosHeader, String
 from tf2_msgs.msg import TFMessage
 
-from agsim_interfaces.msg import (FleetMetrics, FleetStatus, FruitBelief as RosFruitBelief,
+from agsim_interfaces.msg import (Altitude, FleetMetrics, FleetStatus, FruitBelief as RosFruitBelief,
                                   FruitDetection, FruitDetections, HarvestEvent, HarvestTask,
                                   RobotCommand, RobotStatus, TaskArray)
 
 from agsim.core.types import Pose, Task, Twist, quat_to_rpy, rpy_to_quat
 from agsim.robots.base import Command
-from agsim.sensors.msgs import (BatteryMsg, DepthMsg, Detection, DetectionsMsg, ForceTorqueMsg,
+from agsim.sensors.msgs import (AltitudeMsg, BatteryMsg, DepthMsg, Detection, DetectionsMsg, ForceTorqueMsg,
                                 Header, ImageMsg, ImuMsg, LaserScanMsg, NavSatMsg, OdometryMsg,
                                 PointCloudMsg)
 
@@ -401,6 +402,15 @@ def wrench_to_ros(m: ForceTorqueMsg) -> WrenchStamped:
 
 def wrench_from_ros(w: WrenchStamped) -> ForceTorqueMsg:
     return ForceTorqueMsg(header_from_ros(w.header), _xyz(w.wrench.force), _xyz(w.wrench.torque))
+
+
+def altitude_to_ros(m: AltitudeMsg) -> Altitude:
+    return Altitude(header=header_to_ros(m.header), altitude=float(m.altitude),
+                    pressure=float(m.pressure), variance=float(m.variance))
+
+
+def altitude_from_ros(m: Altitude) -> AltitudeMsg:
+    return AltitudeMsg(header_from_ros(m.header), m.altitude, m.pressure, m.variance)
 
 
 # ---------------------------------------------------------------- detections
@@ -773,6 +783,7 @@ PY_TO_ROS: dict[type, tuple[type, Any]] = {
     OdometryMsg: (Odometry, odometry_to_ros),
     BatteryMsg: (BatteryState, battery_to_ros),
     ForceTorqueMsg: (WrenchStamped, wrench_to_ros),
+    AltitudeMsg: (Altitude, altitude_to_ros),
     Command: (RobotCommand, command_to_ros),
     Task: (HarvestTask, task_to_ros),
     Twist: (RosTwist, twist_to_ros),
@@ -790,6 +801,7 @@ ROS_TO_PY: dict[type, Any] = {
     Odometry: odometry_from_ros,
     BatteryState: battery_from_ros,
     WrenchStamped: wrench_from_ros,
+    Altitude: altitude_from_ros,
     RobotCommand: command_from_ros,
     HarvestTask: task_from_ros,
     TaskArray: tasks_from_ros,

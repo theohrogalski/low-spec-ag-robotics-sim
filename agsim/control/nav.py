@@ -490,6 +490,10 @@ class PathTracker:
         dgoal = float(np.linalg.norm(goal - xy))
         remaining = max(self.length - s, 0.0)
         v_cap = min(v_des, p.max_speed, math.sqrt(2.0 * p.max_accel * max(min(remaining, dgoal), 0.0)) + 0.05)
+        # slow down before corners: heading change over the next ~1.5 m
+        t0, t1 = self.tangent_at(s), self.tangent_at(s + 1.5)
+        turn = math.acos(float(np.clip(t0 @ t1, -1.0, 1.0)))
+        v_cap = min(v_cap, max(0.25, p.max_speed * (1.0 - 0.75 * min(turn / (math.pi / 2), 1.0))))
         L = float(np.clip(p.lookahead_min + p.lookahead_gain * v_cap, p.lookahead_min, p.lookahead_max))
         carrot = self.point_at(s + L)
         dx, dy = carrot - xy
@@ -502,10 +506,15 @@ class PathTracker:
         info = {"s": s, "cte": cte, "remaining": remaining, "dgoal": dgoal, "alpha": alpha, "carrot": carrot}
 
         if p.mode == "stanley":
-            tg = self.tangent_at(s)
+            # Stanley (Thrun et al. 2006) evaluated at a virtual front axle 0.5 m ahead
+            fx, fy = x + 0.5 * c, y + 0.5 * si
+            sf, _ = self.project(np.array([fx, fy]), window=3.0) if False else (s, 0.0)
+            pf = self.point_at(s + 0.5)
+            tg = self.tangent_at(s + 0.5)
+            cte_f = float(tg[0] * (fy - pf[1]) - tg[1] * (fx - pf[0]))
             head_err = wrap(math.atan2(tg[1], tg[0]) - yaw)
-            delta = head_err + math.atan2(-p.stanley_k * cte, max(v_cap, 0.3))
-            kappa = math.tan(float(np.clip(delta, -1.2, 1.2))) / max(dist_c, p.lookahead_min)
+            delta = head_err + math.atan2(-p.stanley_k * cte_f, max(v_cap, 0.3) + 0.5)
+            kappa = math.tan(float(np.clip(delta, -1.0, 1.0))) / 1.0      # virtual wheelbase 1 m
             alpha_turn = head_err
         else:
             kappa = 2.0 * math.sin(alpha) / max(dist_c, p.lookahead_min * 0.5)
