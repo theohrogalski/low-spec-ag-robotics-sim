@@ -19,6 +19,7 @@ def main(argv=None):
 
     from agsim.ros.bus import RosBus
     from agsim.ros.remote_brain import BrainNode
+    import agsim.ros.fake_sim  # noqa: F401  (demo brain "ros_demo_circle")
     rclpy.init(args=argv)
     node = Node("agsim_brain")
     for k, v in {"robot_id": "", "brain_type": "fsm", "brain_params_yaml": "", "robot_type": ""}.items():

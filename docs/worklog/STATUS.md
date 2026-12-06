@@ -30,6 +30,7 @@ Branch `dev` (master is empty/unborn). Integrator-only commits: milestone commit
 
 ## Team completion
 - perf — DONE (reviewed). numba/native/torch raycasters exact vs oracle (0 non-grazing mismatches); numba 1.5–3.7M rays/s, native 1.8–6.7M rays/s (≈1200–5400× reference). Integrator re-ran: 20 passed. Kept its agsim/__init__.py Oryon numba workaround.
+- control_classical — DONE (reviewed). 8 skills (strict schemas), fsm/bt/mpc/hybrid on shared executor; 98 tests pass (integrator re-ran). Tested on fakes only. Contract requests forwarded to robots (tool outcome in obs.sensors['tool'], release semantics, charging, spec.params min_turn_radius/arm_mounts/bin_offset), sensors (DetectionsMsg.camera_pose map frame), runtime (task fruit_ids = belief ids; side 0 = both).
 
 ## Resume instructions (if the integrator session is lost)
 0. `git log --oneline` on `dev` to see the last checkpoint.

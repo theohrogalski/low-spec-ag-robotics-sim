@@ -15,10 +15,11 @@
   - agsim/sensors/__init__.py — imports all modules.
   - agsim/sensors/msgs.py — APPENDED: OdometryMsg.twist_cov (default), AltitudeMsg (baro).
   - tests/unit/sensors/sensor_fakes.py — FakeRobot / FakeEnv / make_fruits / wall_geometry.
-- In progress: IMU Allan verification (ADIS preset switched to bits=32 because 16-bit LSB hid the bias at low rates).
-- Last test run: none of the pytest files written yet.
+- Tests written & passing: test_sensors_imu.py (9), test_sensors_gnss.py (8), test_sensors_lidar.py (6), test_sensors_camera.py (7), test_sensors_detector.py (9).
+- In progress: tests for odometry/misc/factory and estimator NEES.
+- Last test run: `pytest -q tests/unit/sensors -p no:cacheprovider` → 39 passed @ 2026-12-05T22:03
 ## Next steps               (ordered; rewrite in place)
-1. Write tests/unit/sensors/test_sensors_{imu,gnss,odom,lidar,camera,detector,estimation,factory_misc}.py (statistical verification, <30 s each).
+1. Write tests/unit/sensors/test_sensors_{odom_misc,factory,estimation}.py.
 2. Fix whatever they reveal; measure us/update per sensor.
 3. docs/teams/sensors.md (design, params+sources, verification numbers, limitations, contract requests).
 4. Final report to coordinator.
@@ -36,3 +37,4 @@
 - robots: RobotState.accel_body assumed to be specific force incl. gravity (+9.81 z at rest); twist assumed body frame for all kinds.
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T20:54:50-05:00 — Read contracts; wrote all sensor modules, estimator, factory, fakes. Found numba LLVM crash -> use perf workaround. Allan check revealed quantisation issue -> fixed. Next: tests.
+- 2026-12-05T22:03 — IMU/GNSS/LiDAR/camera/detector verification tests pass. Fixed ecef_to_geodetic pole singularity; LiDAR test tolerates reflectivity-dropout tail.

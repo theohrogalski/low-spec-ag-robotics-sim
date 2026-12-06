@@ -102,6 +102,9 @@ class BeliefManager:
     gate_max 3*gate_dist, min_obs 2, association 'hungarian'|'nn',
     default_sigma 0.02 (m, used when a detection has no valid covariance),
     q_pos 0.0 (m^2 process noise added per update; fruit sway),
+    cov_scale 1.0 and min_sigma 0.0 (m): detection covariance calibration
+    R <- cov_scale*R, smallest eigenvalue floored at min_sigma^2 (use when the
+    detector's reported covariance is optimistic),
     hit_evidence 1.0, miss_evidence 0.1, reject_evidence -1.0,
     candidate_timeout 30.0 s, miss_model True, view_fov_deg 60, view_range 2.5,
     min_score 0.0 (detections below are ignored), initial_capacity 1024.
@@ -117,6 +120,8 @@ class BeliefManager:
         self.association = str(cfg.get("association", "hungarian"))
         self.default_sigma = float(cfg.get("default_sigma", 0.02))
         self.q_pos = float(cfg.get("q_pos", 0.0))
+        self.cov_scale = float(cfg.get("cov_scale", 1.0))
+        self.min_sigma = float(cfg.get("min_sigma", 0.0))
         self.hit_evidence = float(cfg.get("hit_evidence", 1.0))
         self.miss_evidence = float(cfg.get("miss_evidence", 0.1))
         self.reject_evidence = float(cfg.get("reject_evidence", -1.0))
@@ -260,13 +265,40 @@ class BeliefManager:
             self._cell_of[i] = c
 
     # ------------------------------------------------------------ fusion
+    def _det_covs(self, dets) -> np.ndarray:
+        """(k,3,3) calibrated detection covariances (see ``_det_cov``), batched."""
+        R = np.empty((len(dets), 3, 3))
+        default = np.eye(3) * self.default_sigma ** 2
+        for j, d in enumerate(dets):
+            c = getattr(d, "position_cov", None)
+            if c is not None:
+                c = np.asarray(c, float)
+                if c.shape == (3, 3) and np.isfinite(c).all() and (np.diag(c) > 0).all():
+                    R[j] = c * self.cov_scale
+                    continue
+            R[j] = default
+        if self.min_sigma > 0:
+            lo = np.linalg.eigvalsh(R)[:, 0]
+            add = np.maximum(self.min_sigma ** 2 - lo, 0.0)
+            R += add[:, None, None] * np.eye(3)
+        return R
+
     def _det_cov(self, d) -> np.ndarray:
+        """Detection covariance, calibrated: cov_scale * R, eigenvalues floored at min_sigma^2."""
         R = getattr(d, "position_cov", None)
         if R is not None:
             R = np.asarray(R, float)
-            if R.shape == (3, 3) and np.all(np.isfinite(R)) and np.all(np.diag(R) > 0):
-                return R
-        return np.eye(3) * self.default_sigma ** 2
+            if not (R.shape == (3, 3) and np.all(np.isfinite(R)) and np.all(np.diag(R) > 0)):
+                R = None
+        if R is None:
+            R = np.eye(3) * self.default_sigma ** 2
+        elif self.cov_scale != 1.0:
+            R = R * self.cov_scale
+        if self.min_sigma > 0:
+            lo = float(np.linalg.eigvalsh(R)[0])
+            if lo < self.min_sigma ** 2:
+                R = R + np.eye(3) * (self.min_sigma ** 2 - lo)
+        return R
 
     def _new_track(self, z, R, d, t) -> int:
         if self._m >= self._est_pos.shape[0]:
@@ -334,31 +366,31 @@ class BeliefManager:
         n_new = 0
         if k:
             Z = np.array([np.asarray(d.position, float)[:3] for d in dets])
-            Rs = [self._det_cov(d) for d in dets]
-            cand_lists = []
-            cand_set: dict[int, int] = {}
+            Rs = self._det_covs(dets)
+            J, I = [], []
             for j in range(k):
-                cl = [i for i in self._neighbours(Z[j]) if self._status[i] in _ACTIVE_ASSOC]
-                cand_lists.append(cl)
-                for i in cl:
-                    if i not in cand_set:
-                        cand_set[i] = len(cand_set)
+                for i in self._neighbours(Z[j]):
+                    if self._status[i] in _ACTIVE_ASSOC:
+                        J.append(j)
+                        I.append(i)
             pairs: list[tuple[int, int]] = []
-            if cand_set:
-                tracks = np.fromiter(cand_set.keys(), np.int64, len(cand_set))
-                C = np.full((k, len(tracks)), np.inf)
-                for j in range(k):
-                    for i in cand_lists[j]:
-                        c = cand_set[i]
-                        dz = Z[j] - self._est_pos[i]
-                        e2 = float(dz @ dz)
-                        if e2 > self.gate_max ** 2:
-                            continue
-                        S = self._cov[i] + Rs[j]
-                        dm2 = float(dz @ np.linalg.solve(S, dz))
-                        if dm2 <= self.gate_chi2 or e2 <= self.gate_dist ** 2:
-                            C[j, c] = dm2
-                pairs = self._associate(C, tracks)
+            if J:
+                J = np.asarray(J)
+                I = np.asarray(I)
+                dz = Z[J] - self._est_pos[I]
+                e2 = np.einsum("ij,ij->i", dz, dz)
+                keep = e2 <= self.gate_max ** 2
+                J, I, dz, e2 = J[keep], I[keep], dz[keep], e2[keep]
+                if J.size:
+                    S = self._cov[I] + Rs[J]
+                    dm2 = np.einsum("ij,ij->i", dz, np.linalg.solve(S, dz[..., None])[..., 0])
+                    ok = (dm2 <= self.gate_chi2) | (e2 <= self.gate_dist ** 2)
+                    J, I, dm2 = J[ok], I[ok], dm2[ok]
+                if J.size:
+                    tracks, col = np.unique(I, return_inverse=True)
+                    C = np.full((k, tracks.size), np.inf)
+                    C[J, col] = dm2
+                    pairs = self._associate(C, tracks)
             used = set()
             for j, i in pairs:
                 self._update_track(i, Z[j], Rs[j], dets[j], t)

@@ -92,9 +92,11 @@ class FrameBuilder:
                 st = np.clip(np.asarray(b.get("status"), int), 0, 5)
                 arr = np.empty((len(bp), 9), F32)
                 arr[:, :3] = bp
-                arr[:, 3] = 5.0
+                # candidates/confirmed: small faint dots; assigned/picked/failed: rings
+                arr[:, 3] = np.where(st >= 2, 9.0, 3.5)
                 arr[:, 4:8] = BELIEF_COLORS[st]
-                arr[:, 8] = 1.0
+                arr[:, 7] *= np.where(st >= 2, 1.0, np.where(st == 1, 0.3, 0.15))
+                arr[:, 8] = np.where(st >= 2, 1.0, 0.0)
                 arr = arr[st != 5]
                 fr.points = arr
         if pts:

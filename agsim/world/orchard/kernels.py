@@ -106,8 +106,8 @@ def fruit_step(state, awake, still_t, node_of, phi, anchor_rest, L, u, w,
     ``a_wake`` (strong gust, branch recoil after a neighbour detaches).
 
     Awake fruit: spherical pendulum, point mass at distance L below the
-    anchor, integrated with a Lie-group symplectic Euler step on the unit
-    sphere (u rotated exactly by omega*h):
+    anchor, integrated with a Stormer-Verlet (half kick / exact rotation of u by
+    omega*h / half kick) Lie-group step on the unit sphere:
         alpha = u x (g + drag*|w-v|(w-v) - a_anchor) / L - damp*omega
     Returns number of awake fruits after the step.
     """
@@ -141,35 +141,39 @@ def fruit_step(state, awake, still_t, node_of, phi, anchor_rest, L, u, w,
         ux = u[i, 0]; uy = u[i, 1]; uz = u[i, 2]
         ox = w[i, 0]; oy = w[i, 1]; oz = w[i, 2]
         for s in range(nsub):
-            # fruit velocity (absolute)
-            vx = avx + Li * (oy * uz - oz * uy)
-            vy = avy + Li * (oz * ux - ox * uz)
-            vz = avz + Li * (ox * uy - oy * ux)
-            rx = nwind[b, 0] - vx; ry = nwind[b, 1] - vy; rz = nwind[b, 2] - vz
-            rs = math.sqrt(rx * rx + ry * ry + rz * rz) * drag[i]
-            gx = rs * rx - aax
-            gy = rs * ry - aay
-            gz = GZ + rs * rz - aaz
-            # alpha = u x g / L - damp*omega
-            alx = (uy * gz - uz * gy) / Li - damp * ox
-            aly = (uz * gx - ux * gz) / Li - damp * oy
-            alz = (ux * gy - uy * gx) / Li - damp * oz
-            ox += h * alx; oy += h * aly; oz += h * alz
-            d = ox * ux + oy * uy + oz * uz
-            ox -= d * ux; oy -= d * uy; oz -= d * uz
-            om = math.sqrt(ox * ox + oy * oy + oz * oz)
-            if om > 1e-12:
-                th = om * h
-                c = math.cos(th); sn = math.sin(th)
-                kx = ox / om; ky = oy / om; kz = oz / om
-                cx = ky * uz - kz * uy
-                cy = kz * ux - kx * uz
-                cz = kx * uy - ky * ux
-                ux = ux * c + cx * sn
-                uy = uy * c + cy * sn
-                uz = uz * c + cz * sn
-                nn = math.sqrt(ux * ux + uy * uy + uz * uz)
-                ux /= nn; uy /= nn; uz /= nn
+            # Stormer-Verlet on S^2: half kick, exact rotation, half kick
+            for half in range(2):
+                vx = avx + Li * (oy * uz - oz * uy)
+                vy = avy + Li * (oz * ux - ox * uz)
+                vz = avz + Li * (ox * uy - oy * ux)
+                rx = nwind[b, 0] - vx; ry = nwind[b, 1] - vy; rz = nwind[b, 2] - vz
+                rs = math.sqrt(rx * rx + ry * ry + rz * rz) * drag[i]
+                gx = rs * rx - aax
+                gy = rs * ry - aay
+                gz = GZ + rs * rz - aaz
+                alx = (uy * gz - uz * gy) / Li - damp * ox
+                aly = (uz * gx - ux * gz) / Li - damp * oy
+                alz = (ux * gy - uy * gx) / Li - damp * oz
+                hh = 0.5 * h
+                ox += hh * alx; oy += hh * aly; oz += hh * alz
+                d = ox * ux + oy * uy + oz * uz
+                ox -= d * ux; oy -= d * uy; oz -= d * uz
+                if half == 1:
+                    break
+                om = math.sqrt(ox * ox + oy * oy + oz * oz)
+                if om > 1e-12:
+                    th = om * h
+                    c = math.cos(th); sn = math.sin(th)
+                    kx = ox / om; ky = oy / om; kz = oz / om
+                    cx = ky * uz - kz * uy
+                    cy = kz * ux - kx * uz
+                    cz = kx * uy - ky * ux
+                    ux = ux * c + cx * sn
+                    uy = uy * c + cy * sn
+                    uz = uz * c + cz * sn
+                    nn = math.sqrt(ux * ux + uy * uy + uz * uz)
+                    ux /= nn; uy /= nn; uz /= nn
+                    # rotation about omega keeps omega _|_ u (no re-projection needed)
         u[i, 0] = ux; u[i, 1] = uy; u[i, 2] = uz
         w[i, 0] = ox; w[i, 1] = oy; w[i, 2] = oz
         pos[i, 0] = ax + Li * ux; pos[i, 1] = ay + Li * uy; pos[i, 2] = az + Li * uz

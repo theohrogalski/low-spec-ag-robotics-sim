@@ -26,8 +26,9 @@ Tool protocol (per physics tick, driven by the *current* Command):
         ground robots: onboard bin via tube/conveyor -> at_bin = payload < capacity;
                        'binned' -> payload += 1
         drones:        hold one fruit (payload_capacity 0, no storage); at_bin = tcp OR
-                       drone body inside the xy footprint of an ``env.bins()`` bin (bin dict
-                       'size' or 1.2x1.2x0.75 m), between its base and 3 m above its top
+                       drone body inside the xy footprint (+ bin_margin 0.3 m) of an
+                       ``env.bins()`` bin (bin 'pos' = top centre, 'size' default 1.2x1.2x0.75 m),
+                       between the bin floor and 3 m above its top
   tool 'release', target<0, payload>0, nothing held, base within ``unload_radius``
         of an env bin or a transport_cart -> unload (``env.unload(robot_id, bin_id, n)``
         if the env implements it, plus an 'unload' event); payload -> 0.
@@ -119,7 +120,16 @@ class URDFRobot(Robot):
             arm_reach=float(min((a.reach for a in self.arms), default=0.0)),
             payload_capacity=cap, battery_wh=float(P.get("battery_wh", 100.0)),
             sensor_frames=sensor_frames, params=P)
-        self.collision_radius = float(P.get("collision_radius", self.footprint_radius()))
+        # collision shape: drones one vertical cylinder; ground robots a chain of k
+        # cylinders along body x covering the rectangular footprint (L x W).
+        if ag["kind"] == "drone":
+            self.col_offsets = np.zeros(1)
+            self.collision_radius = float(P.get("collision_radius", self.footprint_radius()))
+        else:
+            L, W = self.spec.footprint
+            k = max(1, int(math.ceil(2.5 * L / W)))
+            self.col_offsets = -L / 2 + L / (2 * k) + np.arange(k) * (L / k)
+            self.collision_radius = float(math.hypot(W / 2, L / (2 * k)))
         self.body_height = float(P.get("body_height", 1.0))
         self._visuals = None
         self._tf_cache = None
@@ -323,9 +333,10 @@ class URDFRobot(Robot):
         for b in env.bins() or []:
             bp = np.asarray(b["pos"], float)
             sx, sy, sz = b.get("size", DEFAULT_BIN_SIZE)
+            m = float(self.params.get("bin_margin", 0.3))   # same margin as the orchard env
             for pt in (st.ee_pos, st.pose.position):       # tcp or drone body over the bin
-                if abs(pt[0] - bp[0]) <= sx / 2 and abs(pt[1] - bp[1]) <= sy / 2 \
-                        and bp[2] <= pt[2] <= bp[2] + sz + 3.0:
+                if abs(pt[0] - bp[0]) <= sx / 2 + m and abs(pt[1] - bp[1]) <= sy / 2 + m \
+                        and bp[2] - sz <= pt[2] <= bp[2] + 3.0:
                     return True
         return False
 
@@ -377,35 +388,55 @@ class URDFRobot(Robot):
         st.last_tool_status = "unloaded"
 
     # ------------------------------------------------------------------ collision
-    def collision_cylinder(self):
-        """(x, y, z_lo, z_hi, radius) world vertical cylinder approximating the body."""
+    def collision_circles(self, x=None, y=None, z=None, yaw=None):
+        """List of (cx, cy, z_lo, z_hi, r) world vertical cylinders approximating the body
+        at the given (or current) base position / yaw."""
         p = self.state.pose
-        return self._cyl(p.x, p.y, p.z)
-
-    def _cyl(self, x, y, z):
+        x = p.x if x is None else x
+        y = p.y if y is None else y
+        z = p.z if z is None else z
+        yaw = p.yaw if yaw is None else yaw
         if self.kind == "drone":
             h = 0.5 * self.body_height
-            return x, y, z - h, z + h, self.collision_radius
-        return x, y, z + 0.05, z + self.body_height, self.collision_radius
+            zl, zh = z - h, z + h
+        else:
+            zl, zh = z + 0.05, z + self.body_height
+        c, s = math.cos(yaw), math.sin(yaw)
+        r = self.collision_radius
+        return [(x + c * o, y + s * o, zl, zh, r) for o in self.col_offsets]
 
-    def _penetration(self, env, x, y, z) -> tuple[float, str]:
-        cx, cy, zl, zh, r = self._cyl(x, y, z)
+    def collision_cylinder(self):
+        """(x, y, z_lo, z_hi, radius) single bounding cylinder (coarse)."""
+        cs = self.collision_circles()
+        x, y = self.state.pose.x, self.state.pose.y
+        R = max(math.hypot(c[0] - x, c[1] - y) + c[4] for c in cs)
+        return x, y, cs[0][2], cs[0][3], R
+
+    def _penetration(self, env, x, y, z, yaw=None) -> tuple[float, str]:
         obs = obstacles_of(env)
-        pen, what = obs.penetration(cx, cy, r, zl, zh) if obs is not None else (0.0, "")
-        p2, w2 = robot_penetration(self, cx, cy, zl, zh, r, fleet_of(env))
-        return (p2, w2) if p2 > pen else (pen, what)
+        fleet = fleet_of(env)
+        best, what = 0.0, ""
+        for cx, cy, zl, zh, r in self.collision_circles(x, y, z, yaw):
+            if obs is not None:
+                pen, w = obs.penetration(cx, cy, r, zl, zh)
+                if pen > best:
+                    best, what = pen, w
+            p2, w2 = robot_penetration(self, cx, cy, zl, zh, r, fleet)
+            if p2 > best:
+                best, what = p2, w2
+        return best, what
 
-    def _collision_gate(self, env, old_xyz, new_xyz) -> bool:
+    def _collision_gate(self, env, old_xyz, new_xyz, old_yaw=None, new_yaw=None) -> bool:
         """True if the move old->new must be blocked. Sets state.collided and
         emits a 'collision' event on the rising edge."""
         if self.params.get("collisions", 1) == 0:
             self.state.collided = False
             return False
-        pen_new, what = self._penetration(env, *new_xyz)
+        pen_new, what = self._penetration(env, *new_xyz, new_yaw)
         if pen_new <= 0.0:
             self.state.collided = False
             return False
-        pen_old, _ = self._penetration(env, *old_xyz)
+        pen_old, _ = self._penetration(env, *old_xyz, old_yaw)
         block = pen_new >= pen_old - 1e-9           # moving out of an overlap is allowed
         if not self.state.collided:
             env.events.append({"t": float(getattr(env, "t", 0.0)), "type": "collision", "fruit_id": -1,

@@ -69,12 +69,9 @@ class FSMDecider(BaseDecider):
         if self.state in (IDLE, SCOUT):
             sc = auto_scout_call(obs, mem, self.cfg)
             self._go(obs, SCOUT if sc is not None else IDLE)
-        if self.state in (IDLE, HOME) and self.idle_home_after is not None and mem.home is not None:
-            if mem.last is not None and str(mem.last["call"]).startswith("return_home") and \
-                    mem.last["status"] == "success" and self.state == HOME:
-                pass
-            elif obs.t - mem.idle_since > float(self.idle_home_after):
-                self._go(obs, HOME)
+        if self.state == IDLE and self.idle_home_after is not None and mem.home is not None \
+                and obs.t - mem.idle_since > float(self.idle_home_after):
+            self._go(obs, HOME)
         # ---- output
         self.status_text = self.state
         s = self.state

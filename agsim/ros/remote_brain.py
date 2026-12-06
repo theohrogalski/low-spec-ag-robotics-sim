@@ -168,13 +168,22 @@ class BrainNode:
                       for r in robots if r["id"] != self.rid}
 
     def _on_info(self, _t, txt: str) -> None:
+        info = json.loads(txt)
         if self.brain is None:
-            self._setup(json.loads(txt))
+            self._setup(info)
+        else:
+            self._subscribe_sensors(info)
 
     def _setup(self, info: dict) -> None:
         self.info = info
         if self.cfg.get("spec") is not None:
             self.spec = self.cfg["spec"]
+        elif not info.get("robot_type"):
+            from agsim.robots.base import RobotSpec   # minimal spec from /<rid>/robot_info
+            self.spec = RobotSpec(name=self.rid, kind=info.get("kind", ""), urdf_path=info.get("urdf_path", ""),
+                                  mass=0.0, footprint=tuple(info.get("footprint", (0.0, 0.0))),
+                                  max_speed=float(info.get("max_speed", 0.0)), max_yaw_rate=0.0,
+                                  capabilities=frozenset(info.get("capabilities", [])))
         else:
             robot = build("robot", {"type": info["robot_type"]}, robot_id=self.rid,
                           index=int(info.get("index", 0)))
@@ -183,8 +192,14 @@ class BrainNode:
         if isinstance(bcfg, str):
             bcfg = {"type": bcfg}
         self.brain = build("brain", bcfg, robot_id=self.rid, spec=self.spec)
+        self._subscribe_sensors(info)
+
+    def _subscribe_sensors(self, info: dict) -> None:
+        done = self.__dict__.setdefault("_sensor_topics", set())
         for name, s in (info.get("sensors") or {}).items():
-            self.bus.subscribe(s["topic"], self._sensor_cb(name))
+            if s["topic"] not in done:
+                done.add(s["topic"])
+                self.bus.subscribe(s["topic"], self._sensor_cb(name))
 
     def _sensor_cb(self, name):
         def cb(_t, msg):
@@ -221,5 +236,5 @@ class BrainNode:
     def spin(self, duration: float | None = None) -> None:
         end = None if duration is None else time.perf_counter() + duration
         import rclpy
-        while rclpy.ok(self.bus.node.context) and (end is None or time.perf_counter() < end):
+        while rclpy.ok(context=self.bus.node.context) and (end is None or time.perf_counter() < end):
             self.bus.executor.spin_once(timeout_sec=0.05)

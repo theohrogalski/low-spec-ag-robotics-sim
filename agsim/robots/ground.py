@@ -109,8 +109,8 @@ class GroundVehicle(URDFRobot):
             h = np.repeat(h, 5)
         nz = float(h[0])
         npitch = math.atan2(h[2] - h[1], 2 * hl)
-        nroll = math.atan2(h[4] - h[3], 2 * hw)
-        if self._collision_gate(env, (self.x, self.y, self.z), (nx, ny, nz)):
+        nroll = math.atan2(h[3] - h[4], 2 * hw)       # left higher -> +roll
+        if self._collision_gate(env, (self.x, self.y, self.z), (nx, ny, nz), self.yaw, nyaw):
             self._block()
             vx = vy = wz = 0.0
             nx, ny, nyaw, nz, npitch, nroll = self.x, self.y, self.yaw, self.z, self.pitch, self.roll

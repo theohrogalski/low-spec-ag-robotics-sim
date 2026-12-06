@@ -173,6 +173,9 @@ def metrics(model, d: dict, instructions=None) -> dict:
             "target_px_err": float(np.median(uv_err[pick])) if pick.any() else float("nan"),
             "target_hit": float(np.mean(uv_err[pick] < 5.0)) if pick.any() else float("nan"),
             "ee_mae": float(np.mean(np.abs(p["ee_chunk"][..., :3] - d["ee"][..., :3]))),
-            "ee_dir_cos": float(np.mean(np.sum(p["ee_chunk"][:, 0, :3] * d["ee"][:, 0, :3], -1) /
-                                        (np.linalg.norm(p["ee_chunk"][:, 0, :3], axis=-1) *
-                                         np.linalg.norm(d["ee"][:, 0, :3], axis=-1) + 1e-9))[pick]))}
+            "ee_dir_cos": float(np.mean(_cos(p["ee_chunk"][:, 0, :3], d["ee"][:, 0, :3])[pick]))
+            if pick.any() else float("nan")}
+
+
+def _cos(a, b):
+    return np.sum(a * b, -1) / (np.linalg.norm(a, axis=-1) * np.linalg.norm(b, axis=-1) + 1e-9)

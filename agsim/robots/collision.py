@@ -1,7 +1,8 @@
 """Cheap robot collision checks. OWNER: robots team.
 
-Every robot is approximated by a vertical cylinder (centre xy, radius r,
-z range [z_lo, z_hi]) - ``URDFRobot.collision_cylinder()``.
+Every robot is approximated by vertical cylinders (centre xy, radius r,
+z range [z_lo, z_hi]) - ``URDFRobot.collision_circles()``: one for drones, a
+chain of k = ceil(2.5 L/W) along the body for ground robots.
 
 Static obstacles are the *rigid* capsules (trunks, thick branches) and the
 axis-aligned boxes (bins, posts) of ``env.geometry``. Rigid capsules are put
@@ -142,10 +143,10 @@ def robot_penetration(robot, x, y, z_lo, z_hi, r, fleet) -> tuple[float, str]:
     for o in fleet:
         if o is robot:
             continue
-        ox, oy, ozl, ozh, orr = o.collision_cylinder()
-        if ozl >= z_hi or ozh <= z_lo:
-            continue
-        pen = r + orr - math.hypot(x - ox, y - oy)
-        if pen > best:
-            best, what = pen, f"robot:{o.id}"
+        for ox, oy, ozl, ozh, orr in o.collision_circles():
+            if ozl >= z_hi or ozh <= z_lo:
+                continue
+            pen = r + orr - math.hypot(x - ox, y - oy)
+            if pen > best:
+                best, what = pen, f"robot:{o.id}"
     return best, what

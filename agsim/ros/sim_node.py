@@ -129,6 +129,7 @@ def run(sim, bus, realtime_factor: float = 1.0, duration: float = 0.0) -> None:
 
 
 def _declare(node) -> dict:
+    from rclpy.exceptions import ParameterUninitializedException
     from rclpy.parameter import Parameter
     defs = {"scenario": "", "overrides": Parameter.Type.STRING_ARRAY, "sim_impl": "auto",
             "fake_robots": "", "external_brains": Parameter.Type.STRING_ARRAY, "lockstep": False,
@@ -137,7 +138,10 @@ def _declare(node) -> dict:
     out = {}
     for k, v in defs.items():
         node.declare_parameter(k, v)
-        val = node.get_parameter(k).value
+        try:
+            val = node.get_parameter(k).value
+        except ParameterUninitializedException:
+            val = None
         out[k] = list(val) if isinstance(val, (list, tuple)) else val
         if out[k] is None:
             out[k] = [] if isinstance(v, Parameter.Type) else v
@@ -167,10 +171,13 @@ def main(argv=None):
         del srvs
         try:
             sim.close()
-        except Exception:  # noqa: BLE001
+        except BaseException:  # noqa: BLE001  (second Ctrl-C during shutdown)
             pass
-        if rclpy.ok():
-            rclpy.shutdown()
+        try:
+            if rclpy.ok():
+                rclpy.shutdown()
+        except BaseException:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":

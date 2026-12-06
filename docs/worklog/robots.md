@@ -13,13 +13,14 @@
   - agsim/robots/_kernels.py — numba (cache=True) kernels: quad_step (drone ctrl+dynamics), _allocate (yaw-priority mixer), chain_fk/chain_jacobian/arm_track (arms). SerialArm keeps *_ref numpy versions for verification.
   - Perf: 35-45 us/step per robot incl. arm tracking (8 robots ~0.33 ms/step).
   - tests/unit/robots/test_urdf.py, test_kinematics.py written.
-- In progress: running test_urdf/test_kinematics; then test_drone.py, test_ground.py, test_tool.py, test_perf.py.
-- Last test run: ad-hoc: hover T/mg=1.000; vx step 2 m/s t90 0.84 s settle(2%) 1.2 s; kernel==ref (<=1e-16).
+  - tests/unit/robots/: test_urdf.py, test_kinematics.py, test_drone.py, test_ground.py, test_tool.py, test_perf.py (+ mockenv.py).
+  - Fixed: URDF precision (10 sig. digits), drone yaw-state int dtype bug, ground roll sign, at_bin aligned to orchard env (bin pos = top centre, margin 0.3).
+- In progress: Simulation smoke run; docs/teams/robots.md.
+- Last test run: `python -m pytest -q tests/unit/robots -p no:cacheprovider` -> 97 passed in 2.9 s @ 2026-12-05T22:05
 ## Next steps               (ordered; rewrite in place)
-1. Run & fix test_urdf/test_kinematics.
-2. Remaining unit tests tests/unit/robots/: test_urdf.py, test_kinematics.py (FK vs DH, IK round trip, limits property), test_drone.py, test_ground.py, test_tool.py, test_perf.py.
-3. docs/teams/robots.md with verification numbers & sources.
-4. Final report.
+1. Simulation smoke run of configs/scenarios/orchard_default.yaml with real robots.
+2. Write docs/teams/robots.md (design, params, sources, verification numbers, limitations).
+3. Final report via SubagentHandback.
 ## Decisions & rationale    (append)
 - URDFs generated from python (urdf_gen.py) — keeps inertias/dims/agsim block consistent; test checks files are up to date.
 - base_link massless root (KDL-friendly); ground base_link on ground plane at wheelbase centre; drone base_link at airframe centre.
@@ -36,3 +37,4 @@
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T20:54:50-05:00 — Parser, generator, URDFs, manipulator, collision, robot core, drone+ground dynamics written; smoke tests ok. Now perf + tests.
 - 2026-12-05T22:02:27 — numba kernels for drone + arms; perf target met. Wrote test_urdf.py, test_kinematics.py.
+- 2026-12-05T22:05:56 — all robot unit tests written & passing (97); integration with orchard env checked (drive in lane, pick protocol -> out_of_reach as expected).

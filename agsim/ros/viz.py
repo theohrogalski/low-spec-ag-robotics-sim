@@ -3,6 +3,7 @@
 /viz/belief   SPHERE_LIST: fleet belief, colour by BeliefStatus
 /viz/tasks    ARROW + TEXT per task (robot -> target), colour per status
 /viz/robots   TEXT label above each robot (id: brain status), red if e-stopped/collided
+/viz/detections SPHERE_LIST: latest detections of every camera (colour = score)
 /viz/fruit    SPHERE_LIST: ground-truth fruit coloured by FruitState (viz_fruit=true)
 /viz/trees    CYLINDER per tree (if env.trees() gives positions), latched-ish (every viz tick)
 """
@@ -54,6 +55,19 @@ def belief_markers(belief, t: float, max_n: int = 20000) -> MarkerArray:
     st = np.clip(np.asarray(belief.status[:m], dtype=int), 0, len(BELIEF_COLORS) - 1)
     return MarkerArray(markers=[sphere_list("belief", np.asarray(belief.est_pos)[:m],
                                             BELIEF_COLORS[st], 0.07, t)])
+
+
+def detection_markers(msgs, t: float) -> MarkerArray:
+    """Latest DetectionsMsg of every camera -> one SPHERE_LIST (colour = score, green high)."""
+    pos, col = [], []
+    for m in msgs:
+        for d in m.detections:
+            pos.append(np.asarray(d.position, float)[:3])
+            s = float(np.clip(d.score, 0, 1))
+            col.append((1.0 - s, s, 0.2, 0.9))
+    if not pos:
+        return MarkerArray(markers=[Marker(action=Marker.DELETEALL, ns="detections")])
+    return MarkerArray(markers=[sphere_list("detections", np.array(pos), np.array(col), 0.1, t)])
 
 
 def fruit_markers(fruit: dict, t: float, max_n: int = 20000) -> MarkerArray:

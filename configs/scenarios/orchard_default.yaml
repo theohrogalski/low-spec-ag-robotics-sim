@@ -80,7 +80,9 @@ coordination:
 
 belief:
   gate_dist: 0.08         # m association gate
-  min_obs: 2
+  min_obs: 3              # detections before a track is CONFIRMED
+  cov_scale: 2.0          # detector covariance calibration (reported cov is ~3x optimistic,
+  min_sigma: 0.02         #   see docs/teams/runtime.md); floor 2 cm per axis
 
 recording:
   enabled: true

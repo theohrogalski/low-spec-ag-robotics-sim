@@ -25,11 +25,11 @@ re-sampled from a real ``FruitField`` with :meth:`PickEnv.set_fruit_population`)
   straight axial pull away from the branch) the required force is
   ``F_req = F_axial * b / (b*cos(theta) + sin(theta))``  for cos(theta) >= 0,
   a linear axial/bending interaction criterion with ``b = bend_factor`` (< 1:
-  bending detaches with less force). Optimum theta* = atan(1/b).
-  For cos(theta) < 0 (pushing toward the branch) the denominator uses
-  ``sin(theta) + 4*b*cos(theta)``: pushing mostly deflects the branch and
-  never detaches when that is <= 0 ("wrong-direction pulls deflect the branch
-  instead of detaching"). Detach when applied force F >= F_req.
+  bending detaches with less force). Optimum theta* = atan(1/b). For pulls
+  toward the branch (cos(theta) < 0) only the bending component counts
+  (cos clamped to 0); exactly the world model's ``detach_threshold_force``
+  (agsim/world/orchard/env.py; cross-checked in the unit tests).
+  Detach when applied force F >= F_req.
   ``F_axial ~ 26 - 12*ripeness (+N(0,2)) N`` clipped [6, 35] (apple
   pedicel tensile separation 10-30 N), ``bend_factor ~ U(0.4, 0.75)``.
 * Grip slip: if F > ``F_slip`` (U(30,45) N) the fruit slips out of the gripper
@@ -108,11 +108,13 @@ def point_segment(p, a, b):
 
 
 def required_force(f_axial, bend, cos_t):
-    """Detachment force (N) for pull at angle theta to the stem axis (vectorised)."""
+    """Detachment force (N) for a pull at angle theta to the stem axis (vectorised).
+    Identical to the world model (agsim.world.orchard.env.detach_threshold_force):
+    F* = F_axial * b / (b * max(cos theta, 0) + sin theta); inf when theta = pi."""
     cos_t = np.clip(cos_t, -1.0, 1.0)
     sin_t = np.sqrt(np.maximum(0.0, 1.0 - cos_t ** 2))
-    den = np.where(cos_t >= 0, bend * cos_t + sin_t, sin_t + 4.0 * bend * cos_t)
-    return np.where(den > 1e-3, f_axial * bend / np.maximum(den, 1e-3), np.inf)
+    den = bend * np.maximum(cos_t, 0.0) + sin_t
+    return np.where(den > 1e-9, f_axial * bend / np.maximum(den, 1e-9), np.inf)
 
 
 def make_obs(fruit_rel, fruit_vel, stem_axis, branch_rel, branch_radius, branch_flag,

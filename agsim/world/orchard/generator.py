@@ -391,7 +391,9 @@ def _fruits(cfg, rng, crop, trees, cp0, cp1, cr, cowner, bear_w, fpt, cluster_pr
         caps = caps[w > 0]; w = w[w > 0]
         if caps.size == 0:
             continue
-        w = w / w.sum()
+        cw = np.cumsum(w / w.sum())
+        cw[-1] = 1.0
+        zg = tr["pos"][2] + 0.05     # local ground (terrain RMS is a few cm) + margin
         target = int(rng.integers(fpt[0], fpt[1] + 1))
         n = 0
         tries = 0
@@ -400,7 +402,7 @@ def _fruits(cfg, rng, crop, trees, cp0, cp1, cr, cowner, bear_w, fpt, cluster_pr
         while n < target and tries < 25 * target and fails < 300:
             tries += 1
             fails += 1
-            c = caps[rng.choice(caps.size, p=w)]
+            c = caps[min(int(np.searchsorted(cw, rng.random(), "right")), caps.size - 1)]
             t = rng.uniform(0.3, 1.0)
             site = cp0[c] + t * (cp1[c] - cp0[c])
             k = 1 if rng.random() >= cluster_prob else int(rng.choice(sizes, p=size_p))
@@ -416,10 +418,9 @@ def _fruits(cfg, rng, crop, trees, cp0, cp1, cr, cowner, bear_w, fpt, cluster_pr
                 offs = np.stack([rho * np.cos(ang), rho * np.sin(ang), rng.normal(0, 0.01, k)], 1)
             anc = site[None, :] + offs - np.array([0, 0, cr[c]])
             zc = anc[:, 2] - sl - r
-            zg = terrain.height(anc[:, 0], anc[:, 1])
             if np.any(zc - r < zg + 0.25):
                 continue
-            cen = np.c_[anc[:, :2], zc]
+            cen = anc.copy(); cen[:, 2] = zc
             if _overlaps(cells, cen, r):
                 continue
             fails = 0

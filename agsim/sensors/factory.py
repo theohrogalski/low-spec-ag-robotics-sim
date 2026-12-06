@@ -33,15 +33,18 @@ from agsim.core.rng import RNGHub
 from agsim.sensors.estimation import Estimator
 from agsim.sensors.odometry import preset_for_kind
 
+# preferred exact URDF frame names first (robots team: camera_link, imu_link,
+# gnss_link, lidar_link, <arm>_tcp), then substring keywords. Optical frames are
+# never used as mounts (the mount convention is REP-103 camera_link).
 FRAME_KEYWORDS = {
-    "rgbd_camera": ("camera", "cam", "rgbd"),
-    "fruit_detector": ("camera", "cam", "rgbd"),
-    "lidar2d": ("lidar2d", "laser", "scan", "lidar"),
-    "lidar3d": ("lidar3d", "velodyne", "lidar"),
-    "imu": ("imu",),
-    "gnss": ("gnss", "gps", "antenna"),
-    "baro": ("baro", "imu"),
-    "ft_sensor": ("ft", "wrist", "tool0"),
+    "rgbd_camera": ("camera_link", "camera", "rgbd"),
+    "fruit_detector": ("camera_link", "camera", "rgbd"),
+    "lidar2d": ("lidar_link", "laser", "scan", "lidar"),
+    "lidar3d": ("lidar_link", "velodyne", "lidar"),
+    "imu": ("imu_link", "imu"),
+    "gnss": ("gnss_link", "gnss", "gps", "antenna"),
+    "baro": ("imu_link", "baro", "imu"),
+    "ft_sensor": ("arm0_tcp", "tcp", "wrist_ft", "tool0"),
 }
 
 CAMERA_COMMON = {"width": 96, "height": 72, "hfov_deg": 69.0}
@@ -79,8 +82,11 @@ def default_sensor_cfgs(kind: str, n_arms: int = 0) -> dict:
 
 
 def _find_frame(frames: dict, keywords) -> str | None:
-    for kw in keywords:
-        for name in frames:
+    if keywords and keywords[0] in frames:
+        return keywords[0]
+    cands = [n for n in frames if "optical" not in n.lower() and "wrist" not in n.lower()]
+    for kw in keywords[1:]:
+        for name in cands:
             if kw in name.lower():
                 return name
     return None

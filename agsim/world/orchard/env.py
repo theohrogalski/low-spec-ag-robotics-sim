@@ -19,7 +19,7 @@ from it). Defaults in brackets.
   damage_threshold [0.5], raycaster [compute.raycaster or 'numpy'],
   physics {fruit_zeta [0.08], branch_zeta [0.1], wake_accel [2.0] m/s^2,
            sleep_after [0.5] s, h_max [0.004] s, reach_tol [0.12] m,
-           knock_coeff [0.35], onboard_drop_height [0.12] m}
+           knock_coeff [0.08], onboard_drop_height [0.12] m}
 
 Dynamics summary (all SI):
   * Each fruit is a point mass on a rigid massless peduncle of length
@@ -113,7 +113,7 @@ class OrchardEnv(Environment):
         self.raycaster_name = ecfg.get("raycaster") or comp.get("raycaster") or "numpy"
         ph = dict(ecfg.get("physics", {}) or {})
         self.p = dict(fruit_zeta=0.08, branch_zeta=0.1, wake_accel=2.0, sleep_after=0.5,
-                      h_max=0.004, reach_tol=0.12, knock_coeff=0.35, onboard_drop_height=0.12)
+                      h_max=0.004, reach_tol=0.12, knock_coeff=0.08, onboard_drop_height=0.12)
         self.p.update(ph)
         self.damage_threshold = float(ecfg.get("damage_threshold", 0.5))
         self._geom_version = 0
@@ -420,7 +420,7 @@ class OrchardEnv(Environment):
             touching = d < 1.15 * (f.radius[i] + f.radius[j])
             same_cl = f.cluster_id[j] >= 0 and f.cluster_id[j] == f.cluster_id[i]
             prox = 1.0 if touching else (0.4 if same_cl else prox_any)
-            p = min(0.8, self.p["knock_coeff"] * load / (f.bend_factor[j] * f.detach_force[j]) * prox)
+            p = min(0.8, self.p["knock_coeff"] * load / f.detach_force[j] * prox)
             if self.rng_pick.random() < p:
                 knocked.append(int(j))
                 self._ev("knocked_off", j, req, by_fruit=int(i), prob=float(p))

@@ -786,7 +786,7 @@
     <param name="max_accel" value="0.5" unit="m/s^2"/>
     <param name="footprint_length" value="3.1" unit="m"/>
     <param name="footprint_width" value="1.6" unit="m"/>
-    <param name="body_height" value="2.9" unit="m" source="collision cylinder top above ground (excl. arm)"/>
+    <param name="body_height" value="1.85" unit="m" source="collision cylinder top above ground (excl. arm)"/>
     <param name="collision_radius" value="1.744276354" unit="m"/>
     <param name="battery_wh" value="20000" unit="Wh"/>
     <param name="payload_capacity" value="1000" unit="fruit"/>

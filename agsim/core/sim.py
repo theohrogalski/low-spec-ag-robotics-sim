@@ -129,6 +129,28 @@ def _call_by_name(fn, avail: dict):
     return fn(*args, **kwargs)
 
 
+def _binder(fn, *groups):
+    """Resolve once which positional / keyword slots of ``fn`` receive each of the
+    values passed later (one alias group per value); returns a fast caller."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        return lambda *v: fn(v[0])
+    plan = []      # (kind, key or None, value index)
+    for p in params:
+        if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            continue
+        idx = next((g for g, names in enumerate(groups) if p.name in names), None)
+        if idx is None:
+            if p.default is p.empty:
+                raise TypeError(f"cannot supply parameter {p.name!r} of {fn}")
+            continue
+        plan.append((p.kind == p.POSITIONAL_ONLY, p.name, idx))
+    pos = [i for po, _, i in plan if po]
+    kw = [(n, i) for po, n, i in plan if not po]
+    return lambda *v: fn(*[v[i] for i in pos], **{n: v[i] for n, i in kw})
+
+
 class _EstimatorAdapter:
     """Duck-typed access to the sensors team's Estimator.
 
@@ -146,13 +168,16 @@ class _EstimatorAdapter:
                 self._upd = getattr(est, m)
                 break
         self._pred = getattr(est, "predict", None) if callable(getattr(est, "predict", None)) else None
+        self._feed_fast = None
 
     def feed(self, t, name, msg, robot):
         if self._upd is None:
             return
-        _call_by_name(self._upd, {"msg": msg, "message": msg, "m": msg, "t": t, "stamp": t,
-                                  "name": name, "sensor": name, "sensor_name": name,
-                                  "robot": robot})
+        f = self._feed_fast
+        if f is None:
+            f = self._feed_fast = _binder(self._upd, ("msg", "message", "m"), ("t", "stamp"),
+                                          ("name", "sensor", "sensor_name"), ("robot",))
+        f(msg, t, name, robot)
 
     def predict(self, t, robot):
         if self._pred is not None:

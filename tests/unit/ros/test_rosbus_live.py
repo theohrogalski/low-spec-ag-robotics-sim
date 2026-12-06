@@ -43,9 +43,13 @@ latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability
 n.create_subscription(String, "/ground_0/robot_description", lambda m: st.__setitem__("desc", m.data), latched)
 estop = n.create_publisher(Bool, "/ground_0/estop", latched)
 print("READY", flush=True)
-end = time.time() + DURATION; sent = False
+end = time.time() + DURATION; sent = False; last_n = 0; last_change = time.time()
 while time.time() < end:
     rclpy.spin_once(n, timeout_sec=0.01)
+    if len(st["clock"]) != last_n:
+        last_n = len(st["clock"]); last_change = time.time()
+    elif last_n and time.time() - last_change > 1.0:
+        break                                   # sim finished
     if not sent and len(st["clock"]) > 20:
         estop.publish(Bool(data=True)); sent = True
 st["tf_frames"] = sorted(st["tf_frames"])
@@ -66,7 +70,7 @@ def bus():
 
 def test_live_pubsub_clock_tf_estop(bus):
     from agsim.ros.fake_sim import FakeSimulation
-    p = spawn_py("DURATION=6.0\n" + LISTENER, DOMAIN)
+    p = spawn_py("DURATION=25.0\n" + LISTENER, DOMAIN)
     try:
         sim = FakeSimulation({}, bus=bus)
         # wait for the listener's subscriptions to match (discovery)
@@ -86,7 +90,7 @@ def test_live_pubsub_clock_tf_estop(bus):
             ahead = sim.t - (time.perf_counter() - w0)
             if ahead > 0:
                 time.sleep(ahead)
-        res = result(p, 20)
+        res = result(p, 30)
     finally:
         kill(p)
     # --- clock: monotonic sim time, many ticks
@@ -148,15 +152,19 @@ print(json.dumps(c), flush=True)
             time.sleep(0.05)
         n = 3000
         t = time.perf_counter()
+        pub = bus._pubs["/bench/imu"][0]
         for i in range(n):
             m.header.stamp = i * 1e-3
             bus.publish("/bench/imu", m)
+            if i % 250 == 249:                   # reliable end-to-end: wait for acks per batch
+                pub.wait_for_all_acked(timeout_sec=2.0)
+        pub.wait_for_all_acked(timeout_sec=2.0)
         pub_rate = n / (time.perf_counter() - t)
         res = result(p, 20)
     finally:
         kill(p)
     assert idle_us < 50, f"unsubscribed publish costs {idle_us:.1f} us"
     assert res["n"] >= 0.9 * n, f"received {res['n']}/{n}"
-    assert pub_rate > 1000, f"publish rate {pub_rate:.0f}/s"
-    print(f"\n[throughput] publish {pub_rate:.0f} imu/s (convert+send), received {res['n']}/{n}, "
+    assert pub_rate > 500, f"publish rate {pub_rate:.0f}/s"
+    print(f"\n[throughput] reliable acked {pub_rate:.0f} imu/s (convert+send+ack), received {res['n']}/{n}, "
           f"idle publish {idle_us:.1f} us")

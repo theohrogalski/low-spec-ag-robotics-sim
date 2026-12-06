@@ -62,10 +62,15 @@ class MPPI:
             J += self.term(x)
         return J
 
-    def solve(self, x0) -> np.ndarray:
+    def solve(self, x0, extra: np.ndarray | None = None) -> np.ndarray:
+        """One MPPI iteration from state x0. ``extra`` (E,H,m): additional
+        candidate sequences (e.g. a pure-pursuit rollout) evaluated alongside
+        the samples, so the result is never worse than those seeds under the model."""
         eps = self.rng.standard_normal((self.K, self.H, self.m)) * self.sigma
         eps[0] = 0.0                                     # keep the nominal sequence as a sample
         U = self._clip(self.U[None] + eps)
+        if extra is not None and len(extra):
+            U = np.concatenate([U, self._clip(np.asarray(extra, float))], axis=0)
         J = self.rollout_cost(x0, U)
         Jmin = float(J.min())
         w = np.exp(-(J - Jmin) / self.lam)
@@ -103,42 +108,96 @@ def point_mass(x, u, dt):
 
 # ------------------------------------------------------------------ path tracker
 class MPPIPathTracker(PathTracker):
-    """MPPI replacement for :class:`PathTracker` (same ``step`` signature)."""
+    """MPPI replacement for :class:`PathTracker` (same ``step`` signature).
 
-    def __init__(self, path, p: TrackerParams, obstacles=None, samples: int = 192, horizon: int = 20,
-                 dt: float = 0.1, seed: int = 0):
+    Contouring-style cost (cf. Liniger et al. 2015 MPCC): stage cost =
+    w_c * (distance to the path)^2 + obstacle penalty + effort; terminal
+    reward for progress along the path (arc length of the nearest densified
+    path point inside a forward window) and distance to the goal near the end.
+    Horizon 3 s (5 s for Ackermann so headland turns are visible).
+    """
+
+    def __init__(self, path, p: TrackerParams, obstacles=None, samples: int = 96, horizon: int | None = None,
+                 dt: float = 0.15, seed: int = 0):
         super().__init__(path, p)
         self.obs_c, self.obs_r = obstacles if obstacles is not None else (np.zeros((0, 2)), np.zeros(0))
         R = p.min_turn_radius
-        self.ref = np.zeros((horizon, 2))
-        vmin = 0.0 if R > 0 else -0.2
-        self.solver = MPPI(unicycle, self._cost, 2, horizon=horizon, samples=samples, dt=dt, lam=0.5,
-                           sigma=(0.3, 0.6), u_min=(vmin, -p.max_yaw_rate), u_max=(p.max_speed, p.max_yaw_rate),
+        if R > 0 and horizon is None:
+            dt = 0.25
+        H = horizon or 16
+        n = max(int(self.length / 0.1), 2)
+        ss = np.linspace(0.0, self.length, n)
+        self.dense_s = ss
+        self.dense = np.array([self.point_at(v) for v in ss])
+        self.win = (0, n)
+        self.solver = MPPI(unicycle, self._cost, 2, horizon=H, samples=samples, dt=dt, lam=0.3,
+                           sigma=(0.35, 0.7), u_min=(0.0, -p.max_yaw_rate), u_max=(p.max_speed, p.max_yaw_rate),
                            project=ackermann_projection(R) if R > 0 else None, terminal=self._terminal, seed=seed)
 
+    def _nearest(self, xy):
+        a, b = self.win
+        P = self.dense[a:b]
+        D = np.linalg.norm(xy[:, None, :] - P[None], axis=2)
+        k = np.argmin(D, axis=1)
+        return D[np.arange(xy.shape[0]), k], self.dense_s[a:b][k]
+
     def _cost(self, x, u, t):
-        d2 = np.sum((x[:, :2] - self.ref[t]) ** 2, axis=1)
-        c = 4.0 * d2 + 0.05 * u[:, 1] ** 2 + 0.2 * np.minimum(u[:, 0], 0.0) ** 2
+        d, _ = self._nearest(x[:, :2])
+        c = 3.0 * d ** 2 + 0.02 * u[:, 1] ** 2
         if self.obs_c.shape[0]:
-            near = np.linalg.norm(self.obs_c - self.ref[t], axis=1) < 4.0
+            mid = self.dense[(self.win[0] + self.win[1]) // 2]
+            near = np.linalg.norm(self.obs_c - mid, axis=1) < 8.0
             if near.any():
                 D = np.linalg.norm(x[:, None, :2] - self.obs_c[near][None], axis=2) - self.obs_r[near][None]
-                c += 200.0 * np.sum(np.maximum(0.0, 0.05 - D), axis=1) + 50.0 * np.sum(D < 0, axis=1)
+                c += 100.0 * np.sum(D < 0, axis=1)
         return c
 
     def _terminal(self, x):
-        return 8.0 * np.sum((x[:, :2] - self.ref[-1]) ** 2, axis=1)
+        d, s = self._nearest(x[:, :2])
+        goal = self.dense[-1]
+        dg = np.linalg.norm(x[:, :2] - goal, axis=1)
+        return -8.0 * s + 4.0 * dg * (self.length - self.s < 4.0) + 5.0 * d ** 2
+
+    def _pp_seed(self, x, y, yaw, v_des) -> np.ndarray:
+        """Pure-pursuit rollout over the horizon (seed sequence; lets MPPI
+        escape the local minimum of reversing headland turns)."""
+        pp = PathTracker(self.path, self.p)
+        pp.s = self.s
+        H, dt = self.solver.H, self.solver.dt
+        U = np.zeros((H, 2))
+        for k in range(H):
+            v, w, _ = pp.step(x, y, yaw, v_des)
+            U[k] = (v, w)
+            x += v * np.cos(yaw) * dt
+            y += v * np.sin(yaw) * dt
+            yaw += w * dt
+        return U
 
     def step(self, x, y, yaw, v_des):
         s, cte = self.project(np.array([x, y]))
-        v = min(v_des, self.p.max_speed)
         H, dt = self.solver.H, self.solver.dt
-        self.ref = np.array([self.point_at(s + v * dt * (k + 1)) for k in range(H)])
-        u = self.solver.solve(np.array([x, y, yaw]))
+        reach = self.p.max_speed * H * dt * 1.3 + 1.0
+        a = int(np.searchsorted(self.dense_s, max(s - 0.5, 0.0)))
+        b = int(np.searchsorted(self.dense_s, s + reach)) + 1
+        self.win = (a, max(min(b, self.dense.shape[0]), a + 1))
+        seed = self._pp_seed(x, y, yaw, v_des)
         goal = self.path[-1]
+        car = self.point_at(s + 2.0)
+        alpha = np.arctan2(car[1] - y, car[0] - x) - yaw
+        alpha = (alpha + np.pi) % (2 * np.pi) - np.pi
+        if self.p.min_turn_radius > 0 and abs(alpha) > np.pi / 2:
+            # Ackermann reversing manoeuvre (headland turn): the contouring cost has a local
+            # minimum here (creeping); execute the pure-pursuit manoeuvre and re-seed MPPI.
+            self.solver.U = seed.copy()
+            info = {"s": s, "cte": cte, "remaining": max(self.length - s, 0.0),
+                    "dgoal": float(np.hypot(goal[0] - x, goal[1] - y)), "alpha": float(alpha), "carrot": car}
+            return float(seed[0, 0]), float(seed[0, 1]), info
+        u = self.solver.solve(np.array([x, y, yaw]), extra=seed[None])
+        v = min(float(u[0]), v_des)
+        w = float(u[1]) * (v / float(u[0]) if u[0] > 1e-6 and self.p.min_turn_radius > 0 else 1.0)
         info = {"s": s, "cte": cte, "remaining": max(self.length - s, 0.0),
-                "dgoal": float(np.hypot(goal[0] - x, goal[1] - y)), "alpha": 0.0, "carrot": self.ref[-1]}
-        return float(u[0]), float(u[1]), info
+                "dgoal": float(np.hypot(goal[0] - x, goal[1] - y)), "alpha": 0.0, "carrot": goal}
+        return v, w, info
 
 
 def mppi_ee_step(ee: np.ndarray, target: np.ndarray, neighbors=None, dt: float = 0.05, vmax: float = 0.3,

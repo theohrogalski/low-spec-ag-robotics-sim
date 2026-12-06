@@ -648,7 +648,7 @@ def large_4w_platform():
     _std_sensors(b, "chassis_link", (0, 0, 0.75), (1.2, 0.3, 1.83), (1.52, 0, 1.0))
     _sensor_list(b, GROUND_SENSORS + (("wrist_camera", "rgbd_camera", "arm0_wrist_camera_link", 15),
                                       ("wrist_camera_1", "rgbd_camera", "arm1_wrist_camera_link", 15)))
-    _ground_params(b, max_speed=2.0, max_yaw_rate=0.5, max_accel=0.5, footprint=(3.1, 1.6), body_height=2.9,
+    _ground_params(b, max_speed=2.0, max_yaw_rate=0.5, max_accel=0.5, footprint=(3.1, 1.6), body_height=1.85,
                    battery_wh=20000.0, capacity=1000, idle_power=400.0, crr=0.07, drive_eff=0.7)
     b.param("drive", "ackermann")
     b.param("wheelbase", wb, "m")

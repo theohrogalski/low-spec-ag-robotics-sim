@@ -198,7 +198,6 @@ def train_diffusion(data: dict, cfg: DiffusionConfig, epochs: int | None = None,
     n = len(Ot)
     hist, t0, ep = [], time.time(), 0
     total_ep = epochs or 10 ** 9
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, (epochs or 200) * (n // cfg.batch + 1)))
     while ep < total_ep and (seconds is None or time.time() - t0 < seconds):
         perm = torch.randperm(n)
         tot = 0.0
@@ -207,7 +206,11 @@ def train_diffusion(data: dict, cfg: DiffusionConfig, epochs: int | None = None,
             loss = pol.loss(Ot[i], At[i])
             opt.zero_grad(); loss.backward()
             nn.utils.clip_grad_norm_(pol.parameters(), 1.0)
-            opt.step(); sched.step()
+            # cosine LR annealing over the epoch or wall-clock budget
+            prog = (ep / epochs) if epochs else min(1.0, (time.time() - t0) / (seconds or 1e9))
+            for g in opt.param_groups:
+                g["lr"] = cfg.lr * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * prog)))
+            opt.step()
             tot += loss.item() * len(i)
         ep += 1
         rec = dict(epoch=ep, loss=tot / n, wall=time.time() - t0)

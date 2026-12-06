@@ -118,7 +118,14 @@ class Estimator:
         self.gnss_r_scale = float(cfg.get("gnss_r_scale", 1.5))
         self.gate = float(cfg.get("gnss_gate_chi2", 16.27))     # chi2(3) 99.9 %
         self.sig_nh = float(cfg.get("nonholonomic_sigma", 0.05))
-        self.odom_r_scale = float(cfg.get("odom_r_scale", 2.0))
+        self.odom_r_scale = float(cfg.get("odom_r_scale", 1.0))
+        # considered (not estimated) time-correlated wheel-radius / slip scale error:
+        # adds (sigma_s |v|)^2 * n_corr to R_vx (n_corr ~ samples per correlation window)
+        self.odom_scale_sigma = float(cfg.get("odom_scale_sigma", 0.02))
+        self.odom_corr_n = float(cfg.get("odom_corr_n", 10.0))
+        # AHRS heading: magnetometer residual bias is correlated -> never let the
+        # filter's yaw variance drop below yaw_floor^2 through AHRS updates
+        self.ahrs_yaw_floor = float(cfg.get("ahrs_yaw_floor", 2.0 * math.pi / 180))
         self.use_ahrs_yaw = bool(cfg.get("use_ahrs_yaw", True))
         self.ahrs_every = int(cfg.get("ahrs_yaw_every", 20))
         self.ahrs_yaw_sigma = cfg.get("ahrs_yaw_sigma")          # None -> msg cov
@@ -236,8 +243,19 @@ class Estimator:
             yaw_m = math.atan2(Ra[1, 0], Ra[0, 0])
             var = float(self.ahrs_yaw_sigma ** 2) if self.ahrs_yaw_sigma is not None \
                 else float(np.asarray(msg.orientation_cov)[2, 2])
-            if var < 0.5:
+            if var < 0.5 and self._yaw_var() > self.ahrs_yaw_floor ** 2:
                 self._yaw_update(yaw_m, var)
+
+    def _yaw_jac(self):
+        R = self.R
+        den = R[0, 0] ** 2 + R[1, 0] ** 2
+        dR10 = np.array([0.0, -R[1, 2], R[1, 1]])
+        dR00 = np.array([0.0, -R[0, 2], R[0, 1]])
+        return (R[0, 0] * dR10 - R[1, 0] * dR00) / max(den, 1e-9)
+
+    def _yaw_var(self):
+        J = self._yaw_jac()
+        return float(J @ self.P[6:9, 6:9] @ J)
 
     def _yaw_update(self, yaw_m, var):
         R = self.R
@@ -274,7 +292,8 @@ class Estimator:
         H = np.zeros((3, 15))
         H[:, 3:6] = self.R.T
         H[:, 6:9] = _skew(vb)
-        Rm = np.diag([tcov[0, 0] * self.odom_r_scale, self.sig_nh ** 2, self.sig_nh ** 2])
+        rvx = tcov[0, 0] * self.odom_r_scale + (self.odom_scale_sigma * tw[0]) ** 2 * self.odom_corr_n
+        Rm = np.diag([rvx, self.sig_nh ** 2, self.sig_nh ** 2])
         if self._update(r, H, Rm):
             self.n_updates["odom"] += 1
 

@@ -85,7 +85,7 @@ class Multirotor(URDFRobot):
         self.w = np.zeros(3)
         self.f = np.zeros(len(self.rotor_dir))
         self.v_int = np.zeros(3)
-        self._yaw_st = np.array([pose.yaw])
+        self._yaw_st = np.array([float(pose.yaw)], float)
         self.landed = None            # decided on first step from terrain
         self.home_xy = self.p[:2].copy()
         self.rotor_angle = np.zeros(len(self.rotor_dir))

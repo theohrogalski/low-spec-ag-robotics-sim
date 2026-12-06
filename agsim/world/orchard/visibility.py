@@ -75,7 +75,8 @@ class Visibility:
             dhat = v / np.maximum(dist, 1e-12)[:, None]
             # disc basis
             tmp = np.where(np.abs(dhat[:, 2:3]) < 0.9, np.array([[0, 0, 1.0]]), np.array([[1.0, 0, 0]]))
-            e1 = np.cross(dhat, tmp); e1 /= np.linalg.norm(e1, axis=1, keepdims=True)
+            e1 = np.cross(dhat, tmp)
+            e1 /= np.maximum(np.linalg.norm(e1, axis=1, keepdims=True), 1e-12)
             e2 = np.cross(dhat, e1)
             rot = np.mod(fid * 0.6180339887498949, 1.0) * 2 * np.pi
             th = rot[:, None] + k[None, :] * GOLDEN_ANGLE
@@ -83,7 +84,8 @@ class Visibility:
             P = (c[:, None, :] + rr[..., None] * (np.cos(th)[..., None] * e1[:, None, :]
                                                  + np.sin(th)[..., None] * e2[:, None, :]))
             D = P - eye
-            D /= np.linalg.norm(D, axis=2, keepdims=True)
+            D /= np.maximum(np.linalg.norm(D, axis=2, keepdims=True), 1e-12)
+            D[inside] = (0.0, 0.0, 1.0)          # eye inside the fruit: dummy rays
             oc = eye - c                                           # (F,3)
             b = np.einsum("fkj,fj->fk", D, oc)
             cc = np.sum(oc * oc, 1) - r * r

@@ -231,13 +231,23 @@ class LearnedDetector:
         return out
 
     def _nms(self, dets):
+        """Greedy NMS by score with IoU threshold (vectorised IoU matrix)."""
         if len(dets) < 2:
             return dets
         dets = sorted(dets, key=lambda d: -d.score)
+        B = np.array([d.bbox for d in dets], float)
+        area = (B[:, 2] - B[:, 0]) * (B[:, 3] - B[:, 1])
+        ix = np.maximum(0, np.minimum(B[:, None, 2], B[None, :, 2]) - np.maximum(B[:, None, 0], B[None, :, 0]))
+        iy = np.maximum(0, np.minimum(B[:, None, 3], B[None, :, 3]) - np.maximum(B[:, None, 1], B[None, :, 1]))
+        inter = ix * iy
+        iou = inter / np.maximum(area[:, None] + area[None, :] - inter, 1e-12)
+        thr = self.p["nms_iou"]
+        alive = np.ones(len(dets), bool)
         keep = []
-        for d in dets:
-            if all(_iou(d.bbox, k.bbox) <= self.p["nms_iou"] for k in keep):
-                keep.append(d)
+        for i in range(len(dets)):
+            if alive[i]:
+                keep.append(dets[i])
+                alive &= ~(iou[i] > thr)
         return keep
 
 

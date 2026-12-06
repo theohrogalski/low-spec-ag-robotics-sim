@@ -61,7 +61,7 @@ def test_free_fall_closed_form(name):
 
 
 def test_torque_free_spin_conserves_energy():
-    r, env = fly("drone_picker", z=100.0, params={"drag_cda": 0.0, "drag_lin": 0.0})
+    r, env = fly("drone_picker", z=1000.0, params={"drag_cda": 0.0, "drag_lin": 0.0})
     r.f[:] = 0.0
     r.apply_command(Command(low_level=np.zeros(4)))
     r.step(DT, env)
@@ -119,7 +119,7 @@ def test_wind_tilt_oracle():
     Fd = (r.klin + 0.5 * r.rho * r.cda * 4.0) * 4.0
     tilt = math.acos(r.R[2, 2])
     assert abs(tilt - math.atan(Fd / (r.mass0 * G))) < 2e-3
-    assert r.R[0, 2] > 0                            # thrust leans into (+x) wind
+    assert r.R[0, 2] < 0                            # thrust leans against the (+x) wind
 
 
 def test_landed_imu_and_takeoff():

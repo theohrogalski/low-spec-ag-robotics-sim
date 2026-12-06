@@ -70,6 +70,7 @@ from sensor_msgs.msg import Image  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
 
 from agsim.ros import convert as C  # noqa: E402
+from agsim.sensors.msgs import DetectionsMsg  # noqa: E402
 from agsim.ros import topics as T  # noqa: E402
 
 GLOBAL_FRAMES = {"map", "world", "earth", ""}
@@ -156,11 +157,14 @@ class RosBus(Bus):
         self._g = {k: _Gate(c[f"{k}_hz"], mw.get(k)) for k in
                    ("clock", "tf", "status", "metrics", "belief", "tasks", "viz")}
         self._static_sent: set = set()
+        self._dets: dict[str, Any] = {}
         self._events_seen: list[int] = []
         self._events_seen_set: set = set()
 
     # ------------------------------------------------------------ Bus API
     def publish(self, topic: str, msg: Any) -> None:
+        if type(msg) is DetectionsMsg:
+            self._dets[topic] = msg              # for /viz/detections
         self._latest[topic] = msg
         self.counts[topic] += 1
         for cb in self._subs.get(topic, ()):
@@ -466,6 +470,8 @@ class RosBus(Bus):
                 from agsim.ros import viz
                 for topic, ma in viz.markers(sim, t, fruit=self.cfg["viz_fruit"]).items():
                     self.publish_ros(topic, ma)
+                if self._dets:
+                    self.publish_ros("/viz/detections", viz.detection_markers(self._dets.values(), t))
             except Exception as e:
                 self._warn_once("viz", e)
 
