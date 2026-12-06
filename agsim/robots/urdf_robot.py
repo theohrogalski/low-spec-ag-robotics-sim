@@ -149,7 +149,10 @@ class URDFRobot(Robot):
         self._collided_with = ""
         self._power_w = 0.0
         self._dt = 0.01
+        self._ee_cache = [None] * len(self.arms)
+        self._Rbase = None
         self._reset_base(pose)
+        self._Rbase = None
         self._update_ee()
         self._ee_prev = self.state.ee_pos.copy()
         self._tf_cache = None
@@ -211,10 +214,20 @@ class URDFRobot(Robot):
         i = min(max(int(self.command.arm), 0), len(self.arms) - 1)
         self.state.ee_pos = self.ee_world(i)
 
+    def ee_local(self, i: int = 0) -> np.ndarray:
+        """Tool-centre point of arm i in base_link (cached until the joints move)."""
+        q = self.state.joint_pos[self.arm_slices[i]]
+        c = self._ee_cache[i]
+        if c is None or not np.array_equal(c[0], q):
+            c = (q.copy(), self.arms[i].fk_local(q)[:3, 3].copy())
+            self._ee_cache[i] = c
+        return c[1]
+
     def ee_world(self, i: int = 0) -> np.ndarray:
         """Tool-centre point of arm i, world frame."""
-        arm = self.arms[i]
-        return self.state.pose.transform_point(arm.fk_local(self.state.joint_pos[self.arm_slices[i]])[:3, 3])
+        p = self.state.pose
+        R = self._Rbase if self._Rbase is not None else p.rotation_matrix()
+        return R @ self.ee_local(i) + np.array((p.x, p.y, p.z))
 
     def arm_q(self, i: int = 0) -> np.ndarray:
         return self.state.joint_pos[self.arm_slices[i]]

@@ -32,26 +32,10 @@ import numpy as np
 
 from agsim.core.registry import register
 from agsim.core.types import Pose, rpy_to_matrix
+from agsim.robots._kernels import _allocate, quad_step
 from agsim.robots.urdf_robot import G, URDFRobot
 
 
-def _cross(a, b):
-    a0, a1, a2 = a
-    b0, b1, b2 = b
-    return np.array([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0])
-
-
-def _rodrigues(wx, wy, wz, dt):
-    th = math.sqrt(wx * wx + wy * wy + wz * wz) * dt
-    if th < 1e-12:
-        return None
-    k = (wx * dt / th, wy * dt / th, wz * dt / th)
-    c, s = math.cos(th), math.sin(th)
-    C = 1.0 - c
-    x, y, z = k
-    return np.array([[c + x * x * C, x * y * C - z * s, x * z * C + y * s],
-                     [y * x * C + z * s, c + y * y * C, y * z * C - x * s],
-                     [z * x * C - y * s, z * y * C + x * s, c + z * z * C]])
 
 
 class Multirotor(URDFRobot):
@@ -85,6 +69,11 @@ class Multirotor(URDFRobot):
         self.vmax, self.vzmax = float(P.get("max_speed", 5.0)), float(P.get("max_vz", 2.0))
         self.wzmax = float(P.get("max_yaw_rate", 1.5))
         self._pow_k = 1.0 / (np.sqrt(2.0 * self.rho * self.rotor_area) * self.eff)
+        self._prm = np.array([self.kv, self.kvi, self.katt, self.krate, self.max_tilt, self.motor_tau,
+                              self.klin, self.cda, self.rho], float)
+        self._vref_buf = np.zeros(3)
+        self._zero4 = np.zeros(4)
+        self._out = np.zeros(12)
 
     # ------------------------------------------------------------------ state
     def _reset_base(self, pose: Pose) -> None:
@@ -92,11 +81,11 @@ class Multirotor(URDFRobot):
             self._setup_rotors()
         self.p = pose.position.copy()
         self.v = np.zeros(3)
-        self.R = rpy_to_matrix(pose.roll, pose.pitch, pose.yaw)
+        self.R = np.ascontiguousarray(rpy_to_matrix(pose.roll, pose.pitch, pose.yaw))
         self.w = np.zeros(3)
         self.f = np.zeros(len(self.rotor_dir))
         self.v_int = np.zeros(3)
-        self.yaw_des = pose.yaw
+        self._yaw_st = np.array([pose.yaw])
         self.landed = None            # decided on first step from terrain
         self.home_xy = self.p[:2].copy()
         self.rotor_angle = np.zeros(len(self.rotor_dir))
@@ -109,24 +98,23 @@ class Multirotor(URDFRobot):
         return self.mass0 + held
 
     # ------------------------------------------------------------------ control
-    def _controller(self, cmd, wind_ff, dt):
-        m = self.total_mass
+    def _vref(self, cmd):
+        """Shaped world-velocity setpoint (limits, e-stop, empty battery, tether)."""
         st = self.state
-        if cmd.low_level is not None:
-            ll = np.asarray(cmd.low_level, float)
-            return ll[0], ll[1:4]
         tw = cmd.twist
-        vref = np.array([tw.vx, tw.vy, tw.vz], float)
+        vref = self._vref_buf
+        vref[0], vref[1], vref[2] = tw.vx, tw.vy, tw.vz
         rref = tw.wz
         if cmd.stop:
             vref[:] = 0.0
             rref = 0.0
         if st.battery <= 0.0:
-            vref[:] = (0.0, 0.0, -0.5)
+            vref[0], vref[1], vref[2] = 0.0, 0.0, -0.5
             rref = 0.0
         nxy = math.hypot(vref[0], vref[1])
         if nxy > self.vmax:
-            vref[:2] *= self.vmax / nxy
+            vref[0] *= self.vmax / nxy
+            vref[1] *= self.vmax / nxy
         vref[2] = min(max(vref[2], -self.vzmax), self.vzmax)
         rref = min(max(rref, -self.wzmax), self.wzmax)
         if self.params.get("tethered", 0):
@@ -140,59 +128,14 @@ class Multirotor(URDFRobot):
                     vref[:2] -= out * u
                 if dn > L:
                     vref[:2] -= 0.5 * (dn - L) * u
-        ev = vref - self.v
-        # conditional integration (anti-windup): only near the setpoint
-        if ev @ ev < 0.25:
-            self.v_int += ev * dt
-            np.clip(self.v_int, -1.0, 1.0, out=self.v_int)
-        a_des = self.kv * ev + self.kvi * self.v_int
-        F = m * a_des + wind_ff
-        F[2] += m * G
-        if F[2] < 0.1 * m * G:
-            F[2] = 0.1 * m * G
-        fxy = math.hypot(F[0], F[1])
-        lim = F[2] * math.tan(self.max_tilt)
-        if fxy > lim:
-            F[0] *= lim / fxy
-            F[1] *= lim / fxy
-        # desired attitude
-        b3 = F / math.sqrt(F @ F)
-        yaw = math.atan2(self.R[1, 0], self.R[0, 0])
-        self.yaw_des += rref * dt
-        dy = (self.yaw_des - yaw + math.pi) % (2 * math.pi) - math.pi
-        if abs(dy) > 0.5:
-            self.yaw_des = yaw + math.copysign(0.5, dy)
-        b1c = np.array([math.cos(self.yaw_des), math.sin(self.yaw_des), 0.0])
-        b2 = _cross(b3, b1c)
-        b2 /= math.sqrt(b2 @ b2)
-        b1 = _cross(b2, b3)
-        Rd = np.array((b1, b2, b3)).T
-        E = Rd.T @ self.R
-        E = E - E.T
-        eR = 0.5 * np.array([E[2, 1], E[0, 2], E[1, 0]])
-        w_des = -self.katt * eR
-        w_des[2] += rref
-        Jw = self.J @ self.w
-        tau = self.J @ (self.krate * (w_des - self.w)) + _cross(self.w, Jw)
-        T = float(F @ self.R[:, 2])
-        return T, tau
+        return vref, rref
 
     def _allocate(self, T, tau):
         """Rotor thrusts for wrench [T, tau]; yaw has lowest priority (as in PX4's
         mixer): thrust+roll+pitch first, then the largest feasible fraction of yaw torque."""
-        f0 = self.alloc[:, 0] * T + self.alloc[:, 1] * tau[0] + self.alloc[:, 2] * tau[1]
-        np.clip(f0, 0.0, self.rotor_fmax, out=f0)
-        fy = self.alloc[:, 3] * tau[2]
-        s = 1.0
-        for i in range(fy.shape[0]):
-            y = fy[i]
-            if y > 1e-12:
-                s = min(s, (self.rotor_fmax[i] - f0[i]) / y)
-            elif y < -1e-12:
-                s = min(s, -f0[i] / y)
-        f = f0 + max(s, 0.0) * fy
-        np.clip(f, 0.0, self.rotor_fmax, out=f)
-        return f
+        out = np.empty(len(self.rotor_dir))
+        _allocate(self.alloc, self.rotor_fmax, float(T), float(tau[0]), float(tau[1]), float(tau[2]), out)
+        return out
 
     # ------------------------------------------------------------------ dynamics
     def _step_base(self, dt: float, env) -> float:
@@ -203,49 +146,27 @@ class Multirotor(URDFRobot):
             self.landed = self.p[2] <= g_z + 1e-6
             if self.landed:
                 self.p[2] = g_z
-            elif self.command.low_level is None:      # spawned airborne: rotors at hover
+            elif cmd.low_level is None:              # spawned airborne: rotors at hover
                 self.f = self._allocate(m * G, np.zeros(3))
         wind = np.asarray(env.wind_at(self.p, float(getattr(env, "t", 0.0))), float)
-        vr_est = self.v                                   # controller does not know the wind
-        nv = math.sqrt(vr_est @ vr_est)
-        drag_ff = (self.klin + 0.5 * self.rho * self.cda * nv) * vr_est
-        T_cmd, tau_cmd = self._controller(cmd, drag_ff, dt)
+        vref, rref = self._vref(cmd)
+        use_ll = cmd.low_level is not None
+        ll = np.asarray(cmd.low_level, float) if use_ll else self._zero4
         if self.landed and st.battery <= 0.0:
-            T_cmd, tau_cmd = 0.0, np.zeros(3)
-        f_cmd = self._allocate(T_cmd, tau_cmd)
-        a = 1.0 - math.exp(-dt / self.motor_tau)
-        self.f += a * (f_cmd - self.f)
-        wrench = self.mixer @ self.f
-        T, tau = wrench[0], wrench[1:]
-        # translational
-        vr = self.v - wind
-        nvr = math.sqrt(vr @ vr)
-        F_drag = -(self.klin + 0.5 * self.rho * self.cda * nvr) * vr
-        acc = (T / m) * self.R[:, 2] + F_drag / m
-        acc[2] -= G
+            use_ll, ll = True, self._zero4
         p_old = self.p.copy()
-        if self.landed:
-            if T > m * G * 1.001:
-                self.landed = False
-            else:
-                acc[:] = 0.0
-                self.v[:] = 0.0
-                self.w[:] = 0.0
+        out = self._out
+        quad_step(self.p, self.v, self.R, self.w, self.f, self.v_int, self._yaw_st, self.J, self.Jinv,
+                  self.mixer, self.alloc, self.rotor_fmax, self._prm, vref, rref, use_ll, ll, wind, m, dt,
+                  bool(self.landed), out)
+        T = out[0]
+        if self.landed and out[11] > 0:
+            self.landed = False
         if not self.landed:
-            self.p += self.v * dt + 0.5 * acc * dt * dt
-            self.v += acc * dt
-            # rotational
-            Jw = self.J @ self.w
-            wdot = self.Jinv @ (tau - _cross(self.w, Jw))
-            w_mid = self.w + 0.5 * wdot * dt
-            self.w += wdot * dt
-            Rw = _rodrigues(w_mid[0], w_mid[1], w_mid[2], dt)
-            if Rw is not None:
-                self.R = self.R @ Rw
             self._n_steps += 1
-            if self._n_steps % 100 == 0:
+            if self._n_steps % 200 == 0:
                 u, _, vt = np.linalg.svd(self.R)
-                self.R = u @ vt
+                self.R[:, :] = u @ vt
             if self.p[2] < g_z:                           # touchdown
                 self.p[2] = g_z
                 if self.v[2] < 0:
@@ -254,34 +175,35 @@ class Multirotor(URDFRobot):
                     self.landed = True
                     self.v[:] = 0.0
                     self.w[:] = 0.0
-                    acc[:] = 0.0
-            if self.landed:
-                yaw = math.atan2(self.R[1, 0], self.R[0, 0])
-                self.R = rpy_to_matrix(0.0, 0.0, yaw)
-        # collisions
-        if not self.landed or (self.p != p_old).any():
-            if self._collision_gate(env, p_old, self.p):
-                self.p = p_old
-                self.v[:] = 0.0
-                acc[:] = 0.0
-                self.v_int[:] = 0.0
+                    out[1:4] = 0.0
+                    yaw = math.atan2(self.R[1, 0], self.R[0, 0])
+                    self.R[:, :] = rpy_to_matrix(0.0, 0.0, yaw)
+                    out[4:7] = (0.0, 0.0, G)
+        else:
+            self.p[2] = g_z
+        moved = (self.p[0] != p_old[0]) or (self.p[1] != p_old[1]) or (self.p[2] != p_old[2])
+        if moved and self._collision_gate(env, p_old, self.p):
+            self.p[:] = p_old
+            self.v[:] = 0.0
+            self.v_int[:] = 0.0
+            out[1:4] = 0.0
+            out[7:10] = 0.0
+            out[4:7] = self.R[2, :] * G
         # outputs
-        Rt = self.R.T
-        st.pose = Pose(self.p[0], self.p[1], self.p[2], *_rpy(self.R))
-        vb = Rt @ self.v
-        st.twist.vx, st.twist.vy, st.twist.vz = vb
-        st.twist.wx, st.twist.wy, st.twist.wz = self.w
-        sf = acc.copy()
-        sf[2] += G
-        st.accel_body = Rt @ sf
+        R = self.R
+        r, pch, y = _rpy(R)
+        st.pose = Pose(self.p[0], self.p[1], self.p[2], r, pch, y)
+        self._Rbase = R
+        tw = st.twist
+        tw.vx, tw.vy, tw.vz = out[7], out[8], out[9]
+        tw.wx, tw.wy, tw.wz = self.w[0], self.w[1], self.w[2]
+        st.accel_body = out[4:7].copy()
         st.omega_body = self.w.copy()
-        self._a_world = acc
         st.distance_travelled += math.sqrt(self.v @ self.v) * dt
-        self.rotor_angle = (self.rotor_angle + self.rotor_dir * 400.0 * np.sqrt(self.f / self.rotor_fmax) * dt) \
-            % (2 * math.pi)
+        self.rotor_angle += self.rotor_dir * (400.0 * dt) * np.sqrt(self.f / self.rotor_fmax)
+        self.rotor_angle %= 2 * math.pi
         return float(self._pow_k @ (self.f ** 1.5)) + float(self.params.get("avionics_power_w", 0.0))
 
-    # ------------------------------------------------------------------ TF extras
     def _extra_joint_positions(self) -> dict:
         q = dict(zip(self.rotor_joints, self.rotor_angle.tolist()))
         gim = self.model.agsim.get("gimbal")

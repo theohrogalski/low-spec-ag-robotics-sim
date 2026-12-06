@@ -370,7 +370,8 @@ class BeliefManager:
                     n_new += 1
         n_missed = 0
         if self.miss_model and self._m:
-            n_missed = self._apply_misses(msg, matched_tracks)
+            seen = matched_tracks + list(range(self._m - n_new, self._m))
+            n_missed = self._apply_misses(msg, seen)
         self.version += 1
         return {"matched": len(matched_tracks), "new": n_new, "missed": n_missed}
 

@@ -130,6 +130,7 @@ class GroundVehicle(URDFRobot):
         ax, ay = (vwx - self._vw[0]) / dt, (vwy - self._vw[1]) / dt
         self._vw = (vwx, vwy)
         R = st.pose.rotation_matrix()
+        self._Rbase = R
         st.accel_body = R.T @ np.array([ax, ay, G])
         st.omega_body = np.array([droll, dpitch, wz])
         st.distance_travelled += dist

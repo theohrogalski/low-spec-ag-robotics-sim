@@ -543,9 +543,18 @@ class Renderer:
         t0 = time.perf_counter()
         self.stats = {"tris": 0}
         st = self.stats
-        self._ensure_fbo(size)
-        color, depth, fbo = self._fbo
-        w, h = self._fbo_size
+        if target is None:
+            target = ctx.screen
+        # direct mode: no offscreen target / post pass (saves a full-screen pass
+        # and a pipeline flush on llvmpipe) when no upscale/FXAA is needed
+        direct = (self.q.render_scale >= 0.999 and not self.q.fxaa and target is ctx.screen)
+        if direct:
+            color, fbo = None, target
+            w, h = int(size[0]), int(size[1])
+        else:
+            self._ensure_fbo(size)
+            color, depth, fbo = self._fbo
+            w, h = self._fbo_size
         vp = cam.viewproj
         planes = frustum_planes(vp)
         eye = np.asarray(cam.eye, float)
@@ -660,8 +669,10 @@ class Renderer:
         ctx.disable(moderngl.BLEND)
         t = self._sync("overlay", t)
         # --- post: upscale + FXAA + vignette
-        if target is None:
-            target = ctx.screen
+        st["internal_res"] = (w, h)
+        if direct:
+            st["ms_render_cpu"] = (time.perf_counter() - t0) * 1000.0
+            return st
         target.use()
         ctx.viewport = (0, 0, int(size[0]), int(size[1]))
         pp = self.programs["post"]

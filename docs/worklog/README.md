@@ -28,4 +28,7 @@ Every team (and the integrator) keeps a log at `docs/worklog/<team>.md` so that 
 - 2026-12-05T17:10 — ...
 ```
 
+## Git
+Work happens on branch `dev`. **Only the integrator runs git write commands** (add/commit/branch/stash/checkout) — teams must NOT, to avoid index-lock races and lost work. Read-only git (status, diff, log) is fine. The integrator commits at milestones plus a WIP auto-snapshot every 30 min (scripts/git_autosnapshot.sh), so keep your worklog current: it is what the commit history is paired with.
+
 The integrator's overall status lives in `docs/worklog/STATUS.md`.

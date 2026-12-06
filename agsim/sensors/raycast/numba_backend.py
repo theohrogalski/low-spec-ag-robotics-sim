@@ -20,7 +20,11 @@ import numpy as np
 from agsim.perf import numba_cpu_workaround
 
 numba_cpu_workaround()   # must precede the first numba compile (Oryon LLVM crash)
+import numba  # noqa: E402
 from numba import njit, prange  # noqa: E402
+
+#: rays per dynamic work chunk (ray costs vary a lot: canopy vs open sky)
+CHUNKSIZE = 256
 
 from . import HIT_BOX, HIT_BRANCH, HIT_FOLIAGE, HIT_FRUIT, HIT_GROUND, HIT_NONE, GOLDEN, register_backend
 from . import accel
@@ -332,9 +336,10 @@ def cast_rays(geom, origins, dirs, max_range, u=None, fruit_pos=None, fruit_radi
     kind = np.empty(R, np.int8)
     index = np.empty(R, np.int32)
     if R:
-        _cast_kernel(o, d, mr, uu, float(ground_z),
-                     st.sc, st.sr, st.kext, st.cp0, st.cp1, st.cr, st.blo, st.bhi,
-                     g.lo, g.cs, g.dims, g.start, g.items,
-                     fp, fr, fg.lo, fg.cs, fg.dims, fg.start, fg.items,
-                     dist, kind, index)
+        with numba.parallel_chunksize(CHUNKSIZE):
+            _cast_kernel(o, d, mr, uu, float(ground_z),
+                         st.sc, st.sr, st.kext, st.cp0, st.cp1, st.cr, st.blo, st.bhi,
+                         g.lo, g.cs, g.dims, g.start, g.items,
+                         fp, fr, fg.lo, fg.cs, fg.dims, fg.start, fg.items,
+                         dist, kind, index)
     return dist, kind, index

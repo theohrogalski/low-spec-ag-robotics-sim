@@ -21,9 +21,14 @@ Phase 1 — parallel team build (10 teams). Next: integration → independent bl
 - 2026-12-05 — Contracts written (ARCHITECTURE.md, base classes, reference raycaster verified vs Beer–Lambert theory). 10 teams launched.
 - 2026-12-05 — User added: agentic brains must support open-source models (sent to agentic team); open-source VLAs (sent to learning team).
 - 2026-12-05 — All teams interrupted by API rate limit mid-work; resumed after reset. ~25k lines on disk at that point.
+- 2026-12-05 — User approved git commits: first commit caa681f on `dev` (231 files); auto-snapshot loop started.
 - 2026-12-05 — User asked for continuity logging → this protocol (docs/worklog/README.md) sent to all teams.
 
+## Git
+Branch `dev` (master is empty/unborn). Integrator-only commits: milestone commits + WIP auto-snapshot every 30 min via `scripts/git_autosnapshot.sh 1800 20` (bounded ~10 h; restart it in a new session if needed).
+
 ## Resume instructions (if the integrator session is lost)
+0. `git log --oneline` on `dev` to see the last checkpoint.
 1. Read ARCHITECTURE.md, this file, and every docs/worklog/<team>.md.
 2. For unfinished teams, start a fresh agent with its original scope (ARCHITECTURE.md ownership table) and tell it to read its log first.
 3. Then continue the phase list above.
