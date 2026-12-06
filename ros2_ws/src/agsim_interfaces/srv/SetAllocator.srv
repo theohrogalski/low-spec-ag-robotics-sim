@@ -1,0 +1,4 @@
+string allocator              # greedy | hungarian | auction | llm
+---
+bool success
+string message

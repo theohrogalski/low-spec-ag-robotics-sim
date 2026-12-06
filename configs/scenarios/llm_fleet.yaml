@@ -1,0 +1,29 @@
+# Agentic fleet: every robot runs the LLM brain (skills as tools) and the fleet
+# manager is the LLM allocator (agsim.coordination.llm_allocator, agentic team).
+# backend: mock is deterministic & offline; switch with
+#   brains.llm_default.backend=anthropic   (needs ANTHROPIC_API_KEY)
+#   brains.llm_default.backend=ollama brains.llm_default.model=qwen2.5:7b
+extends: small_test.yaml
+name: llm_fleet
+instruction: "Harvest all ripe apples. Drones take fruit above 2 m, ground robots the rest. Avoid bruising."
+
+fleet:
+  - name: scout
+    robot: drone_scout
+    count: 1
+    brain: llm_default
+  - name: picker_drone
+    robot: drone_picker
+    count: 1
+    brain: llm_default
+  - name: harvester
+    robot: small_4w_arm
+    count: 1
+    brain: llm_default
+
+coordination:
+  allocator: llm
+
+recording:
+  enabled: true
+  record_traces: true

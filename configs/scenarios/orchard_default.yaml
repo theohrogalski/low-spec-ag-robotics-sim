@@ -1,0 +1,90 @@
+# Default scenario: mixed fleet harvesting a modern apple orchard.
+# Override anything from the CLI:  agsim-run --cfg this.yaml fleet.0.count=3 brains.harvester.type=llm
+name: orchard_default
+seed: 42
+
+sim:
+  dt: 0.01               # physics step (s); 100 Hz
+  duration: 600          # s of sim time for headless runs
+  realtime_factor: 0     # 0 = as fast as possible (headless); GUI overrides
+  bus: local             # local | ros
+
+compute:
+  gpu: false             # see agsim/gpu/__init__.py
+  raycaster: numba       # numba | numpy | native (C++) | torch (GPU section)
+  torch_threads: 2
+
+environment:
+  type: orchard
+  rows: 6
+  trees_per_row: 16
+  row_spacing: 3.6        # m between row centres
+  tree_spacing: 1.2       # m within row
+  architecture: v_trellis # standard | v_trellis | fruiting_wall  (mix with 'mixed')
+  crop: apple             # apple | peach | pear | citrus (cultivar presets: size, mass, detach force)
+  fruits_per_tree: [60, 140]
+  cluster_prob: 0.45
+  foliage_density: 0.75   # 0..1 scales leaf cluster count/density -> occlusion
+  wind:
+    mean_speed: 2.0
+    gust_std: 1.0
+  terrain:
+    roughness: 0.03       # m RMS
+  headland: 8.0           # m turning area at row ends
+  bins_per_headland: 3
+
+fleet:                    # each entry spawns `count` robots
+  - name: scout
+    robot: drone_scout
+    count: 2
+    brain: scout
+  - name: picker_drone
+    robot: drone_picker
+    count: 2
+    brain: harvester
+  - name: harvester
+    robot: small_4w_arm
+    count: 2
+    brain: harvester
+  - name: tank
+    robot: tank_arm
+    count: 1
+    brain: harvester
+  - name: platform
+    robot: large_4w_platform
+    count: 1
+    brain: harvester
+
+brains:                   # named brain configs referenced by fleet entries
+  scout:
+    type: fsm
+    control_hz: 20
+  harvester:
+    type: fsm             # fsm | bt | llm | vla | diffusion | rl | mpc | hybrid
+    control_hz: 20
+  llm_default:
+    type: llm
+    backend: mock         # anthropic | ollama | mock
+    model: claude-opus-5-5
+    decision_period: 2.0  # s sim time between LLM decisions (skills run in between)
+    effort: low
+
+coordination:
+  type: market            # market (central) | decentralized
+  allocator: hungarian    # greedy | hungarian | auction | llm
+  replan_period: 2.0
+  comm:
+    range: 150.0
+    latency: 0.05
+    drop_prob: 0.0
+
+belief:
+  gate_dist: 0.08         # m association gate
+  min_obs: 2
+
+recording:
+  enabled: true
+  out_dir: runs
+  timeseries_hz: 5
+  record_images: false    # true -> downsampled camera frames for imitation/VLA datasets
+  dataset: false          # write (obs, action) pairs for imitation learning

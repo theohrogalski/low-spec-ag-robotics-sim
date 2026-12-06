@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+runs/
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+agsim/native/build/
+.pytest_cache/
+*.so

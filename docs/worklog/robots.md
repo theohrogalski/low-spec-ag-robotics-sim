@@ -1,0 +1,34 @@
+# robots work log
+## Current state            (rewrite in place)
+- Done:
+  - agsim/robots/urdf_model.py — pure-python URDF parser (links/joints/inertials/visuals/collisions, <agsim> block), kinematic tree, fk(), mass_properties(), to_urdf() round trip, load_urdf() cache.
+  - agsim/robots/urdf_gen.py — generator for the 6 URDFs (`python -m agsim.robots.urdf_gen`); agsim/robots/urdf/*.urdf generated, all pass `check_urdf`.
+  - agsim/robots/manipulator.py — SerialArm (FK, positional Jacobian, DLS IK w/ restarts + joint limits, resolved-rate track(), track_joints()).
+  - agsim/robots/collision.py — rigid-capsule grid hash + boxes (cached on env), fleet registry on env (_agsim_fleet), robot-robot cylinders.
+  - agsim/robots/urdf_robot.py — URDFRobot base: spec, arms, tool/pick protocol -> env.interact, unload to bin/cart, battery, collision gate, visuals/link_transforms/sensor_pose.
+  - agsim/robots/drone.py — Multirotor (drone_scout, drone_picker): cascaded vel->att(Lee SO3)->rate ctrl, motor lag, yaw-priority mixer, drag, wind, momentum-theory power, ground contact, gimbal.
+  - agsim/robots/ground.py — SkidSteer (tank_arm, small_4w_arm, transport_cart), Ackermann (large_4w_platform), terrain following, IMU outputs.
+  - agsim/robots/factory.py (make_robot), __init__.py imports all; tests/unit/robots/mockenv.py (MockEnv).
+  - agsim/robots/base.py: added RobotState.last_tool_status (defaulted, additive).
+- In progress: drone step perf (~200-260 us/step, target <~100 us) — profiling.
+- Last test run: ad-hoc scripts only: hover T/mg=1.000, vx step 2 m/s t90 0.84 s, settle(2%) 1.2 s, both drones.
+## Next steps               (ordered; rewrite in place)
+1. Optimise drone/ground step cost; measure 8 robots x 100 Hz.
+2. Unit tests tests/unit/robots/: test_urdf.py, test_kinematics.py (FK vs DH, IK round trip, limits property), test_drone.py, test_ground.py, test_tool.py, test_perf.py.
+3. docs/teams/robots.md with verification numbers & sources.
+4. Final report.
+## Decisions & rationale    (append)
+- URDFs generated from python (urdf_gen.py) — keeps inertias/dims/agsim block consistent; test checks files are up to date.
+- base_link massless root (KDL-friendly); ground base_link on ground plane at wheelbase centre; drone base_link at airframe centre.
+- UR-type arms built from standard DH so URDF chain == DH product (oracle test).
+- Arm tracking = one resolved-rate DLS step per tick (cheap), full ik() only on request.
+- drone_picker payload_capacity=0 (holds 1 fruit, no storage) — matches control team's stow 'carry' mode; release at_bin when tcp OR body over env bin footprint.
+- Ground robots: onboard bin fed by tube -> release at_bin = payload<capacity.
+- Robot-robot collisions via fleet list stored on env object (no contract change needed).
+- spec.params provides keys consumed by control/sim: arm_mounts, arm_mount, steering, min_turn_radius, bin_offset, max_pick_z, sensors, sources.
+## Contract requests / cross-team notes   (append)
+- world: optional env.set_held_pose(fid, ee_pos) (else robots write fruits.pos/vel of DETACHED_HELD fruit they hold); optional env.unload(robot_id, bin_id, n) for bin counts (robots also emit 'unload' events); bins() dicts may carry 'size' (default 1.2x1.2x0.75).
+- control: optional Command.gimbal=(pitch, yaw) for drone_scout gimbal (read via getattr); multi-arm robots get only one arm command per tick (Command.arm).
+- sensors: spec.sensor_frames gives (xyz,rpy) wrt base_link at home config; use robot.link_transforms()[frame] / robot.sensor_pose(frame) for gimbal/arm-mounted cameras; spec.params['sensors'] lists suggested sensors; robot.wheel_speeds (L,R rim m/s) for encoders.
+## Journal                  (append, newest last, timestamped `date -Is`)
+- 2026-12-05T20:54:50-05:00 — Parser, generator, URDFs, manipulator, collision, robot core, drone+ground dynamics written; smoke tests ok. Now perf + tests.

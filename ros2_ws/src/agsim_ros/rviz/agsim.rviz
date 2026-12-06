@@ -1,0 +1,68 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Time
+    Name: Time
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 100
+      Reference Frame: map
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Show Names: false
+      Show Axes: true
+      Show Arrows: false
+      Marker Scale: 0.5
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Trees
+      Enabled: true
+      Topic: {Value: /viz/trees, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Fruit (ground truth)
+      Enabled: false
+      Topic: {Value: /viz/fruit, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Belief map
+      Enabled: true
+      Topic: {Value: /viz/belief, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Tasks
+      Enabled: true
+      Topic: {Value: /viz/tasks, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Robot labels
+      Enabled: true
+      Topic: {Value: /viz/robots, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Detections
+      Enabled: true
+      Topic: {Value: /viz/detections, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Safety
+      Enabled: true
+      Topic: {Value: /safety/markers, Depth: 2, Reliability Policy: Reliable, Durability Policy: Volatile, History Policy: Keep Last}
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 40
+      Focal Point: {X: 10, Y: 8, Z: 0}
+      Pitch: 0.7
+      Yaw: 3.9
+      Target Frame: map
+Window Geometry:
+  Width: 1280
+  Height: 800

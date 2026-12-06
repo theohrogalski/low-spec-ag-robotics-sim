@@ -1,0 +1,37 @@
+# Tiny scenario for tests & quick demos: 2 rows x 4 trees, 3 robots (scout drone,
+# picker drone, small 4-wheel arm). Runs in seconds headless.
+#   agsim-run --cfg configs/scenarios/small_test.yaml --duration 60
+extends: orchard_default.yaml
+name: small_test
+seed: 1
+
+sim:
+  duration: 60
+
+environment:
+  rows: 2
+  trees_per_row: 4
+  fruits_per_tree: [20, 40]
+  headland: 6.0
+  bins_per_headland: 1
+
+fleet:
+  - name: scout
+    robot: drone_scout
+    count: 1
+    brain: scout
+  - name: picker_drone
+    robot: drone_picker
+    count: 1
+    brain: harvester
+  - name: harvester
+    robot: small_4w_arm
+    count: 1
+    brain: harvester
+
+coordination:
+  replan_period: 2.0
+  task_timeout: 90.0
+
+recording:
+  enabled: false

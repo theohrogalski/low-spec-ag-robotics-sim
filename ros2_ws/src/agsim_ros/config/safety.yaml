@@ -1,0 +1,13 @@
+agsim_safety_monitor:
+  ros__parameters:
+    min_sep_ground: 0.5        # m clearance between ground robot footprints
+    min_sep_drone: 1.5         # m centre-to-centre minus radii, drone-drone (3D)
+    min_vertical_clearance: 2.0  # m drone bottom above ground robot top when overlapping in xy
+    xy_margin: 0.5             # m extra horizontal overlap margin for vertical check
+    hysteresis: 0.3            # m release margin
+    geofence: [-20.0, -20.0, 120.0, 80.0]   # xmin, ymin, xmax, ymax (map)
+    max_altitude: 15.0         # m
+    speed_factor: 1.2          # estop if speed > factor * max_speed (max_speed > 0)
+    enable_geofence: true
+    enable_speed: true
+    republish_period: 0.5      # s wall, re-assert estop state

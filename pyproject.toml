@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agsim"
+version = "0.1.0"
+description = "AgSim: multi-robot (drone + ground) orchard harvesting simulator on ROS 2"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "pyyaml"]
+
+[project.optional-dependencies]
+fast = ["numba"]
+ml = ["torch"]
+gui = ["moderngl", "glfw", "imgui-bundle", "pillow"]
+llm = ["anthropic"]
+docs = ["python-pptx", "matplotlib"]
+
+[project.scripts]
+agsim-run = "agsim.experiments.cli:main"
+agsim-gui = "agsim.gui.app:main"
+agsim-sweep = "agsim.experiments.sweep:main"
+
+[tool.setuptools.packages.find]
+include = ["agsim*"]
+
+[tool.setuptools.package-data]
+agsim = ["robots/urdf/*.urdf", "robots/urdf/*.xacro", "gui/shaders/*", "gui/fonts/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "slow: long-running (> 10 s)",
+  "ros: needs a ROS 2 environment",
+  "gui: needs an OpenGL context",
+  "verification: black-box verification (written by independent auditors)",
+]

@@ -1,0 +1,10 @@
+# Goal: pick one belief fruit with a given robot (skill pick_fruit).
+string robot_id
+int32 belief_id
+float64 timeout               # s sim time, 0 = default
+---
+bool success
+string reason                 # picked | blocked | unreachable | slipped | missed | knocked_off | timeout
+---
+string phase
+float32 progress

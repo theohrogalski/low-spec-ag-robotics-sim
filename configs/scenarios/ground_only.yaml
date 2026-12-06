@@ -1,0 +1,23 @@
+# Ground-only fleet: no drones, so the harvesters scout the rows themselves
+# (coordinator gives scout_tree tasks to harvest-capable robots with a penalty)
+# and a transport cart hauls fruit for the arms.
+extends: orchard_default.yaml
+name: ground_only
+
+fleet:
+  - name: harvester
+    robot: small_4w_arm
+    count: 3
+    brain: harvester
+  - name: tank
+    robot: tank_arm
+    count: 1
+    brain: harvester
+  - name: platform
+    robot: large_4w_platform
+    count: 1
+    brain: harvester
+  - name: cart
+    robot: transport_cart
+    count: 1
+    brain: harvester

@@ -1,0 +1,6 @@
+string robot_id
+string brain_type             # registry name, e.g. fsm | bt | llm | ros_remote
+string params_yaml            # extra brain cfg as YAML mapping ("" = none)
+---
+bool success
+string message

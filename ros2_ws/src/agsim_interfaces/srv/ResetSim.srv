@@ -1,0 +1,4 @@
+int64 seed                    # -1 = keep configured seed
+---
+bool success
+string message

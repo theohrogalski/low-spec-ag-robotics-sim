@@ -1,0 +1,28 @@
+# Vision-language-action demo: one ground arm driven by the VLA brain, with
+# camera frames + (obs, action) pairs recorded for imitation learning.
+# Collect expert demos first with the FSM brain:
+#   agsim-run --cfg configs/scenarios/vla_demo.yaml brains.vla_arm.type=fsm --dataset
+extends: small_test.yaml
+name: vla_demo
+instruction: "Pick the ripe red apples within reach and place them in the bin."
+
+fleet:
+  - name: scout
+    robot: drone_scout
+    count: 1
+    brain: scout
+  - name: harvester
+    robot: small_4w_arm
+    count: 1
+    brain: vla_arm
+
+brains:
+  vla_arm:
+    type: vla
+    control_hz: 10
+
+recording:
+  enabled: true
+  dataset: true
+  record_images: true
+  image_size: 64

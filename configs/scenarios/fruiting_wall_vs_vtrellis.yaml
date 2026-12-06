@@ -1,0 +1,14 @@
+# Canopy-architecture study (Vougioukas: planar fruiting walls make fruit more
+# visible/reachable than V-trellis / standard canopies). Run with
+#   agsim-sweep --cfg configs/scenarios/fruiting_wall_vs_vtrellis.yaml --workers 4
+extends: orchard_default.yaml
+name: wall_vs_vtrellis
+
+recording:
+  enabled: true
+
+sweep:
+  grid:
+    environment.architecture: [fruiting_wall, v_trellis, standard]
+  seeds: 3
+  duration: 300

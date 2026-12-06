@@ -1,0 +1,17 @@
+# Aerial-only fleet: scouts map the canopy, flying pickers (Tevel-style) harvest
+# all heights (no ground arms to take the low fruit).
+extends: orchard_default.yaml
+name: drones_only
+
+fleet:
+  - name: scout
+    robot: drone_scout
+    count: 2
+    brain: scout
+  - name: picker_drone
+    robot: drone_picker
+    count: 4
+    brain: harvester
+
+coordination:
+  height_split: 0.0        # no height preference: drones take everything
