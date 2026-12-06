@@ -1,5 +1,6 @@
 # sensors work log
 ## Current state            (rewrite in place)
+- 2026-12-06 (agent_core): factory adds detector_left/right (armed ground) + detector_wrist (drone picker); detector propagates EKF pose cov into position_cov (set_pose_provider(fn, cov_fn)), vectorised _make_batch, still-camera visibility cache; EKF: baro bias Schmidt estimate, gnss_corr_scale 25 for non-RTK-fixed fixes; BMI088 range 24 g. tests/unit/sensors 67 passed.
 - Done (code written, smoke-imported; registry lists all sensors/detectors):
   - agsim/sensors/common.py — rotations, GaussMarkov (array sigma/tau, cached phi, coeffs()), SceneCaster (raycaster wrapper, culls geometry only for numpy backend; always culls fruit), sensor_world_RT (supports parent_link via robot.link_transforms()).
   - agsim/sensors/estimation_jit.py — njit shim; calls agsim.perf.numba_cpu_workaround() (LLVM crashes on this CPU otherwise).

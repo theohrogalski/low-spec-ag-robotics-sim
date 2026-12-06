@@ -88,6 +88,8 @@ DEFAULT_CTX = {
     "block_force": 15.0,          # N F/T magnitude during approach => blocked
     "stall_time": 1.5,            # s without ee progress => blocked
     "missing_frames": 6,          # camera frames that should contain the fruit w/o a match
+    "stall_timeout": 8.0,         # s without 5 cm progress toward a ground goto goal
+    "stall_accept_dist": 0.4,     # m: a stalled goto this close counts as arrived (reached=False)
     "missing_time": 2.0,          # s without any sighting before a fruit is declared missing
     "latency": 0.08,              # s detection->command latency compensation
     "recharge_soc": 0.95,
@@ -515,6 +517,22 @@ class GotoSkill(BaseSkill):
         P = obs.pose_est
         dgoal = self._dist(obs)
         if self.phase == "track":
+            # progress watchdog: some trackers (mpc near the goal of a non-holonomic base)
+            # dither forever ~0.3 m short; pick skills then never ended (mpc harvested 0).
+            # (armed only near the goal: on long routes the straight-line distance can grow)
+            pr = getattr(self, "_gprog", None)
+            if dgoal > 1.0:
+                self._gprog = None
+            elif pr is None or dgoal < pr[0] - 0.05:
+                self._gprog = (dgoal, obs.t)
+            elif obs.t - pr[1] > self.ctx["stall_timeout"]:
+                if dgoal < self.ctx["stall_accept_dist"]:
+                    # close enough: callers check reach themselves (pick settle phase)
+                    self.succeed(reached=False, dist=dgoal, phase="stalled_near",
+                                 yaw_error=abs(wrap(float(self.yaw_goal) - P.yaw)) if self.yaw_goal is not None else 0.0)
+                else:
+                    self.fail("blocked", reached=False, dist=dgoal, phase=self.phase)
+                return Command(twist=Twist())
             v, w, info = self.tracker.step(P.x, P.y, P.yaw, self.speed)
             behind = (math.cos(P.yaw) * (self.goal[0] - P.x) + math.sin(P.yaw) * (self.goal[1] - P.y)) < 0
             done = dgoal < self.tol or (self.R > 0 and behind and info["remaining"] < self.tol
@@ -1130,7 +1148,9 @@ class PickFruitSkill(BaseSkill):
                 self._set_phase(obs, "retreat")
             if self.ctx["ee_controller"] == "mppi" and not self.drone:
                 from agsim.control.brains.mpc import mppi_ee_step
-                cur_t = mppi_ee_step(ee, cur_t, getattr(self, "_nb", None))
+                # slow down on the final cm: the grasp needs tcp speed < grasp_max_speed
+                vm = float(np.clip(2.0 * dist, 0.05, 0.3))
+                cur_t = mppi_ee_step(ee, cur_t, getattr(self, "_nb", None), vmax=vm)
             return self._cmd(obs, cur_t, tool="open")
 
         if ph == "grasp":

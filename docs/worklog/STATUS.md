@@ -1,7 +1,7 @@
 # AgSim — overall project status (integrator)
 
 ## Phase
-Phase 1 — parallel team build (10 teams). Next: integration → independent black-box verification → perf benchmarks → .pptx.
+Phase 2 — integration done (agents A/B/C complete), .pptx built. Next: independent black-box verification auditors; open issues below.
 
 ## Teams (log file → scope)
 | Team | Log | Scope |
@@ -45,6 +45,15 @@ After 3rd usage-limit stop, the 10 team agents are retired. Three consolidated a
 - 2026-12-06 — 4th usage-limit stop (A, C); checkpoint committed; autosnapshot loop restarted; A and C resumed from logs.
 - Agent C (interfaces) — DONE 2026-12-06 (reviewed). ROS on real sim (41 topics, 3 services, C++ safety monitor, distributed brains; ROS bus +7% overhead idle, +60% all subscribed), GUI low 51.5 / medium 30.9 / high 9.5 FPS on llvmpipe @1280x720 (sim in separate process), 8 screenshots in docs/screenshots/. Integrator fixes: registry bus provider adds agsim.ros.bus; flaky test_remote_brain_drives_robot (2/5 fail → 0/10) — DDS discovery race on lazily-created brain_events publisher (BrainNode now creates it in _setup; test waits for publisher). 96 ROS+GUI tests pass. Note for pptx: fruit small/hard to see in wide shots.
 - Agent B (ml-agents) — DONE 2026-12-06 (reviewed). PPO/diffusion/TinyVLA checkpoints (56/714/687 kB); 365 tests; LLM+VLA deciders for hybrid; backend availability probe with mock fallback; mixed_brains.yaml; brains comparison (smoke-level, pre-A-fix) in docs/results/brains_comparison.md. Fixed openpi handshake hang (cause of intermittent pytest hangs). Requests forwarded to A: belief duplicates (4,800 new fruit on one tree side), many pick_fruit 'unreachable' mid-navigation, picker drone rarely harvests, cameras render_images off by default. Re-run comparison after A: `python scripts/compare_brains.py --duration 300 --seeds 5`.
+- Agent A (core integration) — DONE 2026-12-06 (reviewed). 23 bug fixes (B1–B21 + B's findings; see docs/worklog/agent_core.md). small_test harvest 0 → 6.6±3.4 fruit/300 s (fsm, 5 seeds); belief precision 0.20 → 0.71–0.82. orchard_default 1.22× RT (target 10× NOT met; sensors 6.1 ms/step). Picker drones still harvest 0; mpc brain 0; orchard_default recall 0.42. Integrator: full suite `python -m pytest -q tests` → 971 passed in 127 s.
+- Deck — presentation/AgSim.pptx (20 slides) from presentation/build_deck.py + deck_data.json (every number cites its source). Rebuild: `python presentation/build_deck.py`. Validated with the pptx skill validator + geometric text-fit check; NOT visually rendered (LibreOffice not installed, no sudo) — open it once in PowerPoint to eyeball.
+
+## Open issues (after Phase 2)
+1. Picker drones harvest 0 (wrist-cam tracking, trellis contact, ~0.3 m float-RTK error under canopy).
+2. orchard_default 1.22× RT vs 10× target — needs skill-dependent sensor rates, numba visibility/detector, idle-robot physics decimation.
+3. mpc brain harvests 0 (base never settles at stand-off pose).
+4. orchard_default belief recall 0.42, 1,449 duplicate tracks.
+5. No real LLM/VLA model exercised (no credentials/servers/GPU).
 
 ## Phase 2 (integration) plan
 1. Wait for world + robots to finish (they change the pick path).

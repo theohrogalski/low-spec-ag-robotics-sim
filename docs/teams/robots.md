@@ -157,7 +157,7 @@ RobotState additions (additive, defaulted fields in `base.py`):
 * Charging power = min(station `power_w`, 1C) × 0.9.
 * SOC is stored energy / capacity, clipped to [0, 1]. A `charging_started` event is emitted and `state.charging` is set.
 
-## 5. Verification (all in `tests/unit/robots/`; `python -m pytest -q tests/unit/robots -p no:cacheprovider` → **101 passed in ~4–9 s** @ 2026-12-06)
+## 5. Verification (all in `tests/unit/robots/`; `python -m pytest -q tests/unit/robots -p no:cacheprovider` → **108 passed in ~4–9 s** @ 2026-12-06)
 
 | Check | Oracle | Result |
 |---|---|---|

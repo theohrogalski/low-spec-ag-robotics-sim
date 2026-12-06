@@ -1,0 +1,232 @@
+{
+  "_comment": "Every number in the deck comes from here; each entry names its source. Refresh after new results, then run: python presentation/build_deck.py",
+  "visibility": {
+    "_source": "docs/teams/world.md (single aisle viewpoint, foliage 0.75)",
+    "architectures": [
+      "Standard (vase)",
+      "V-trellis",
+      "Fruiting wall"
+    ],
+    "mean_visible_one_side": [
+      0.32,
+      0.6,
+      0.76
+    ],
+    "fully_hidden_one_side": [
+      0.36,
+      0.1,
+      0.03
+    ],
+    "mean_visible_both_sides": [
+      0.53,
+      0.82,
+      0.94
+    ]
+  },
+  "detector_recall": {
+    "_source": "docs/teams/sensors.md (calibrated to Gao 2020, Kuznetsova 2020, Bargoti & Underwood 2017)",
+    "visibility": [
+      0.05,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.7,
+      0.9,
+      1.0
+    ],
+    "measured": [
+      0.04,
+      0.171,
+      0.337,
+      0.604,
+      0.787,
+      0.908,
+      0.937,
+      0.943
+    ],
+    "model": [
+      0.044,
+      0.171,
+      0.353,
+      0.582,
+      0.764,
+      0.907,
+      0.931,
+      0.933
+    ]
+  },
+  "raycast": {
+    "_source": "docs/teams/perf.md (2,000 spheres, 3,000 capsules, 10,000 fruit; 4 threads except numpy)",
+    "backends": [
+      "numpy (oracle)",
+      "torch CPU",
+      "numba",
+      "C++ native"
+    ],
+    "mrays_per_s": [
+      0.0012,
+      0.0035,
+      3.7,
+      6.66
+    ],
+    "speedup": [
+      1,
+      3,
+      2996,
+      5391
+    ]
+  },
+  "gui_fps": {
+    "_source": "docs/teams/gui.md, docs/teams/gui_bench.jsonl (1280x720, llvmpipe software GL)",
+    "presets": [
+      "Low",
+      "Medium",
+      "High"
+    ],
+    "before": [
+      18.6,
+      15.0,
+      6.7
+    ],
+    "after": [
+      51.5,
+      30.9,
+      9.5
+    ],
+    "targets": [
+      50,
+      30,
+      null
+    ]
+  },
+  "ros_overhead": {
+    "_source": "docs/teams/ros_bus_bench.json (small_test, real-time factor)",
+    "modes": [
+      "Local bus",
+      "ROS 2, no subscribers",
+      "ROS 2, all 41 topics subscribed"
+    ],
+    "rt_factor": [
+      8.53,
+      7.96,
+      5.33
+    ]
+  },
+  "learned": {
+    "_source": "docs/teams/control_learning.md (pick micro-environment success rate, %)",
+    "names": [
+      "Random",
+      "Scripted expert",
+      "PPO",
+      "Diffusion policy"
+    ],
+    "success_pct": [
+      1.2,
+      96.0,
+      99.8,
+      85.0
+    ]
+  },
+  "llm_cost_per_robot_hour": {
+    "_source": "docs/teams/control_agentic.md (estimate from token counts x list prices, 2 s decision period; not measured)",
+    "rows": [
+      [
+        "Claude Opus 5.5",
+        "≈ $20 (≈ $4 at 10 s period)"
+      ],
+      [
+        "Claude Sonnet 5.5",
+        "≈ $10"
+      ],
+      [
+        "Claude Haiku 5.5",
+        "≈ $0.50"
+      ],
+      [
+        "Local open model (Ollama / vLLM / llama.cpp)",
+        "$0 (CPU latency: tens of s / decision)"
+      ]
+    ]
+  },
+  "tests": {
+    "_source": "pytest --collect-only + full run 2026-12-06: 971 passed in 127 s",
+    "total": 971,
+    "by_area": {
+      "world": 42,
+      "robots": 108,
+      "sensors": 67,
+      "perf": 10,
+      "control_classical": 102,
+      "control_learning": 61,
+      "control_agentic": 304,
+      "runtime": 171,
+      "ros": 74,
+      "gui": 22,
+      "verification": 10
+    }
+  },
+  "results": {
+    "_source": "docs/results/brains_comparison.md (scripts/compare_brains.py --duration 300 --seeds 5, small_test); agent A final report",
+    "status": "final",
+    "brains": [
+      "rl (learned pull)",
+      "fsm",
+      "llm (mock)",
+      "diffusion",
+      "hybrid+llm",
+      "rl (whole pick)",
+      "vla",
+      "diffusion (whole pick)"
+    ],
+    "harvested_mean": [
+      7.2,
+      6.6,
+      6.6,
+      5.2,
+      5.0,
+      1.6,
+      1.2,
+      0.4
+    ],
+    "pick_success": [
+      0.43,
+      0.41,
+      0.43,
+      0.38,
+      0.35,
+      0.17,
+      0.09,
+      0.05
+    ],
+    "rt_factor_default": 1.22,
+    "rt_factor_small": 6.3,
+    "chart_title": "Fruit harvested per 300 s run, small_test (mean of 5 seeds)",
+    "bullets": [
+      "Same scenario, seeds and fleet; only the harvester brain changes",
+      "Seed spread is ±3–4 fruit, so the top five brains are statistically tied",
+      "Learning only the final pull keeps pace with classical; learning the whole pick lags badly",
+      "All fruit came from the ground arm robot (14–25 s per fruit); picker drones still harvest 0",
+      "Fruit-map precision rose from 0.20 to 0.71–0.82 after the integration fixes (recall ≈ 0.94)"
+    ],
+    "notes": "Five seeds, 300 s each. Differences among the top five brains are within one standard deviation. The clear finding is that end-to-end learned picking (whole-pick RL, diffusion, the tiny VLA) is far behind methods that keep classical approach and grasp. Picker drones map well but do not yet complete picks."
+  },
+  "limitations": [
+    [
+      "Picker drones harvest 0",
+      "Wrist-camera tracking at low visibility, trellis contact and ~0.3 m float-RTK error under the canopy still defeat drone picks."
+    ],
+    [
+      "Speed: 1.22× real time",
+      "The default orchard (8 robots, 9.7k fruit) misses the 10× target; sensors take 6.1 of every 10 ms. Small scenes run 6.3×."
+    ],
+    [
+      "Real models untested",
+      "No Claude, open LLM or open VLA has been run here (no credentials, servers or GPU); protocols are verified against fakes."
+    ],
+    [
+      "Physics simplifications",
+      "Branches don't deflect visually, fruit don't collide with each other, and bruise/detach constants are representative, not cultivar-calibrated."
+    ]
+  ]
+}

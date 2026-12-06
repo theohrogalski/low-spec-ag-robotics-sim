@@ -208,3 +208,14 @@ Command: `pytest -q tests/unit/sensors -p no:cacheprovider` gives **65 passed** 
   reference raycaster. Please use `get_raycaster(cfg.compute.raycaster)`.
 * **robots**: confirmed `accel_body` includes gravity after `step()`. The sensors assume `RobotState.twist`
   linear is in the body frame for all kinds, including drones.
+
+
+## Updates 2026-12-06 (agent_core)
+- Default suites: armed ground robots get side pick detectors `detector_left/right` (topics `camera_{left,right}/detections`,
+  5 Hz, 2.5 m, mounted 0.3 m (0.8 m large) off-axis at 1.0 m (1.6 m), yaw +-90 deg); the drone picker gets an eye-in-hand
+  `detector_wrist` (parent `arm0_wrist_camera_link`, 10 Hz, 1.2 m).
+- Detections carry the camera-pose uncertainty: `set_pose_provider(fn, cov_fn)`, position_cov += J C_pose J^T.
+- EKF: barometer bias estimated (Schmidt scalar, learned only while an accepted GNSS fix pins z); non-RTK-fixed GNSS R is
+  multiplied by `gnss_corr_scale` (25; float/DGPS errors are correlated over ~1 min); BMI088 preset range +-24 g.
+- Cameras render no images unless a scenario sets `render_images` (detectors are statistical and do not need pixels;
+  the VLA scenarios enable rendering). Leave it off for speed.

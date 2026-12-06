@@ -185,3 +185,11 @@ physics with stem tether, perfect detector, ray-cast 2-D LiDAR, toy belief assoc
   `meta.max_fruits`, `meta.bin_id`, `meta.station_id` optional.
 * world: prior_map `trees[*].pos` = (x, y, z_base), `height` above base, `canopy_radius`;
   `lanes[*]` p0/p1 at row ends (centre line), `width` drivable width.
+
+
+## Updates 2026-12-06 (agent_core harvest debug)
+New ctx keys: `grasp_max_speed` 0.12, `drone_arm_ext` 0.25, `missing_time` 2.0, `stall_timeout` 8.0, `stall_accept_dist` 0.4.
+Drone pick = body position hold (PI) at a stand-off + arm reach; goto stall -> egress to aisle centre -> 'blocked'; scans
+skip blocked viewpoints. Ground goto near-goal stall watchdog (succeeds reached=False within 0.4 m). pick_visible targets
+CONFIRMED/ASSIGNED tracks only and emits a fruit event per pick. scan_tree `new_fruit` = new confirmed tracks on that tree.
+Known open: `mpc` brain (MPPI base tracker) harvests 0 on small_test; drone picker harvests 0 (see agent_core log).

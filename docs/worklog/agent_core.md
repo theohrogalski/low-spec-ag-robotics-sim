@@ -1,17 +1,15 @@
 # agent_core (Agent A, core integration) work log
 ## Current state            (rewrite in place)
-- Inherits: world, robots, sensors, runtime, control_classical, perf.
-- Done: 1a robots docs + body-twist test; 1b wiring (agsim/core/sim.py). Harvest debug B1-B17 (see Journal).
-- small_test fsm 240 s: ground small_4w_arm harvests steadily (6-8 fruit, cycle ~14-18 s/fruit, success 0.5-0.75,
-  failure modes missed/knocked_off/dropped). Drone picker: navigates/escapes/aims now but 0 picks (open issue:
-  wrist view lost during approach -> 'missing'; earlier grasp misses at err ~40 mm, v ~0.3 m/s).
-- Regression tests added: robots (IMU collision, yaw loop, body-frame twist, omega_body, target -1, one-attempt grasp),
-  runtime (_cmd_est_to_true), sensors (pick detectors), control_classical/test_harvest_regressions.py.
-- Last test run (all green): world 42, robots 108, sensors 66, runtime 168, control_classical 102, perf 10, verification 10.
+- Inherits: world, robots, sensors, runtime, control_classical, perf. Tasks 1-4 done; final report sent.
+- Harvest: ground arm robots harvest steadily (small_test fsm 6.6 +- 3.4 fruit / 300 s, success 0.41, 5 seeds); drone
+  picker 0 picks (open); mpc brain 0 (open: MPPI base tracker can not reach stand-off). Belief precision 0.2 -> 0.7-0.8.
+- Perf: orchard_default 1.03x -> 1.22x RT (10x not reached; see docs/teams/runtime.md 6b); small_test 6.3x.
+- Tests (2026-12-06 final): world 42, robots 108, sensors 67, runtime 171, control_classical 102, perf 10,
+  verification 10 = 510 passed.
 ## Next steps               (ordered; rewrite in place)
-1. perf to >=10x RT on orchard_default (profile first)
-2. bt/mpc/hybrid harvest check
-3. full regression + e2e agsim-run 300 s; team docs current state
+1. drone picker: grasp accuracy under float RTK / wrist servo (0 picks); picker_drone_1 30 failed tasks on default.
+2. mpc: MPPI base tracker final approach (dithers ~0.3 m short; watchdog accepts but stand-off pose bad).
+3. perf: skill-dependent sensor rates, numba visibility + detector batch, per-message KD-tree in belief.
 ## Decisions & rationale    (append)
 ## Contract requests / cross-team notes   (append)
 ## Journal                  (append, newest last, timestamped)
@@ -46,3 +44,6 @@
 - 2026-12-06T06:20-05:00 — Perf: collision idle-skip + broadphase; belief batched updates + 1 Hz KD-tree merge;
   detector vectorised _make_batch + still-camera visibility cache; compute.raycaster wired to sensors.
   orchard_default 1.03x -> 1.22x RT (10x NOT reached; table + next levers in docs/teams/runtime.md 6b). small_test 6.3x.
+- 2026-12-06T08:50-05:00 — ground goto near-goal stall watchdog (mpc dithered forever); MPPI ee speed scaled near fruit.
+  bt/hybrid harvest (2 in 240 s), mpc 0. Full regression 510 passed. agsim-run default 300 s: 7 harvested (0.9x RT while
+  sharing CPU with compare_brains). compare_brains 300 s x 5 seeds -> docs/results/brains_comparison.md. Final report sent.

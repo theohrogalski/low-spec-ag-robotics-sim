@@ -1,5 +1,6 @@
 # runtime work log
 ## Current state            (rewrite in place)
+- 2026-12-06 (agent_core): sim passes compute.raycaster to env + sensors, pose provider + cov to detectors, extra_msgs published, ee_target/pull_dir mapped est->true (_cmd_est_to_true). Belief: confirm_score, merge_dist (1 Hz KD-tree in maintain), max_new_sigma, batched updates. tests/unit/runtime 171 passed. Perf table in docs/teams/runtime.md 6b.
 - ALL deliverables done: sim.py, coordination (comm/belief/allocators/coordinator), data (recorder/loader/dataset), experiments (cli/sweep/report), 6 scenario variants, docs/teams/runtime.md.
 - Last test run: `pytest -q tests/unit/runtime/` -> 167 passed (~16 s) @ 2026-12-05T22:12:02-05:00
 - Real stack: small_test integration + determinism pass; all scenario yamls build & step (drones_only, ground_only, llm_fleet (llm allocator), vla_demo, fruiting_wall_vs_vtrellis).

@@ -1,5 +1,6 @@
 # control_classical work log
 ## Current state            (rewrite in place)
+- 2026-12-06 (agent_core): harvest fixes in skills/nav/executive (camera_yaw_offset, side-camera scans, per-pick fruit events, confirmed-only pick targets, drone PI servo / body hold + arm reach / stall->egress->blocked, aisle-centre egress, ground goto near-goal stall watchdog, missing needs 2 s unseen, nav failures report goto reason). Open: mpc brain harvests 0 (MPPI base tracker can not reach stand-off). tests 102 passed.
 - DONE (scope complete): nav.py, planning.py, skills.py, executive.py, brains/{__init__,fsm,bt,mpc,hybrid}.py,
   tests/unit/control_classical/{conftest,fakes,test_nav_goto,test_drone,test_pick,test_brains,test_mpc,test_skills_api}.py,
   docs/teams/control_classical.md (design, verification numbers, limitations, contract requests).

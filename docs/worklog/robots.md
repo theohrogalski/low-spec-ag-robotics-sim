@@ -1,5 +1,6 @@
 # robots work log
 ## Current state            (rewrite in place)
+- 2026-12-06 (agent_core): ground omega_body = true body rate (was Euler rates); drone IMU reports the collision-stop impulse; drone yaw set-point anti-windup 0.1 rad; target_fruit=-1 grasps the fruit at the tcp; failed grasp = one attempt; collision gate allows sliding, skips idle robots, broad phase vs fleet. tests/unit/robots 108 passed.
 - Done:
   - agsim/robots/urdf_model.py — pure-python URDF parser (links/joints/inertials/visuals/collisions, <agsim> block), kinematic tree, fk(), mass_properties(), to_urdf() round trip, load_urdf() cache.
   - agsim/robots/urdf_gen.py — generator for the 6 URDFs (`python -m agsim.robots.urdf_gen`); agsim/robots/urdf/*.urdf generated, all pass `check_urdf`.

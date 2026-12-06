@@ -1,6 +1,6 @@
 # Brain comparison — small_test.yaml
 
-Generated 2026-12-06T03:35 by `scripts/compare_brains.py` (agsim-sweep machinery). 180 s simulated per run, seeds [1, 2], `brains.harvester` varied (the picker drone and the ground arm); the scout drone keeps fsm. Sweep dir: `runs/sweep_20261206-033553_brains`.
+Generated 2026-12-06T08:30 by `scripts/compare_brains.py` (agsim-sweep machinery). 300 s simulated per run, seeds [1, 2, 3, 4, 5], `brains.harvester` varied (the picker drone and the ground arm); the scout drone keeps fsm. Sweep dir: `runs/sweep_20261206-083004_brains`.
 
 ![brains comparison](brains_comparison.png)
 
@@ -8,15 +8,15 @@ Mean ± std over seeds (`–` = undefined, e.g. no picks attempted).
 
 | brain | harvested | harvest_rate_per_hour | picks_reported | pick_failures | pick_success_rate | energy_per_fruit_j | idle_frac | brain_ms_per_act | rt_factor | errors |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `fsm` | 2.5 ± 0.5 | 50.0 ± 10.0 | 3.0 ± 1.0 | 3.0 ± 2.0 | 0.56 ± 0.11 | 83057 ± 24962 | 0.000 ± 0.000 | 0.09 ± 0.01 | 6.05 ± 0.04 | 0 |
-| `llm_mock` | 5.5 ± 2.5 | 110.0 ± 50.0 | 5.5 ± 2.5 | 3.5 ± 2.5 | 0.66 ± 0.09 | 39912 ± 14177 | 0.000 ± 0.000 | 0.11 ± 0.00 | 4.30 ± 0.09 | 0 |
-| `rl` | 3.5 ± 1.5 | 70.0 ± 30.0 | 3.5 ± 1.5 | 1.5 ± 0.5 | 0.69 ± 0.02 | 76863 ± 31099 | 0.000 ± 0.000 | 0.12 ± 0.01 | 4.94 ± 0.11 | 0 |
-| `diffusion` | 3.0 ± 1.0 | 60.0 ± 20.0 | 3.5 ± 1.5 | 3.0 ± 2.0 | 0.58 ± 0.08 | 82758 ± 25205 | 0.000 ± 0.000 | 0.13 ± 0.01 | 4.67 ± 0.05 | 0 |
-| `rl_full` | 0.5 ± 0.5 | 10.0 ± 10.0 | 0.5 ± 0.5 | 4.0 ± 3.0 | 0.25 ± 0.25 | 208829 | 0.000 ± 0.000 | 0.17 ± 0.00 | 4.54 ± 0.12 | 0 |
-| `diffusion_full` | 1.0 ± 0.0 | 20.0 ± 0.0 | 1.0 ± 0.0 | 3.0 ± 3.0 | 0.57 ± 0.43 | 214255 ± 1640 | 0.000 ± 0.000 | 0.23 ± 0.01 | 5.01 ± 0.24 | 0 |
-| `vla` | 1.0 ± 0.0 | 20.0 ± 0.0 | 1.0 ± 0.0 | 2.5 ± 0.5 | 0.29 ± 0.04 | 201014 ± 5849 | 0.000 ± 0.000 | 0.14 ± 0.01 | 4.50 ± 0.31 | 0 |
-| `hybrid_llm` | 4.0 ± 1.0 | 80.0 ± 20.0 | 4.0 ± 1.0 | 3.5 ± 1.5 | 0.55 ± 0.05 | 49660 ± 9611 | 0.000 ± 0.000 | 0.10 ± 0.00 | 5.30 ± 0.11 | 0 |
-| `hybrid_vla` | 1.0 ± 0.0 | 20.0 ± 0.0 | 1.0 ± 0.0 | 2.5 ± 0.5 | 0.29 ± 0.04 | 201014 ± 5849 | 0.000 ± 0.000 | 0.15 ± 0.00 | 4.26 ± 0.22 | 0 |
+| `fsm` | 6.6 ± 3.4 | 79.2 ± 40.6 | 7.2 ± 4.3 | 9.4 ± 2.7 | 0.41 ± 0.15 | 74297 ± 51907 | 0.000 ± 0.000 | 0.10 ± 0.01 | 6.33 ± 0.14 | 0 |
+| `llm_mock` | 6.6 ± 4.2 | 79.2 ± 50.1 | 6.8 ± 3.9 | 8.6 ± 2.6 | 0.43 ± 0.19 | 46580 ± 16310 | 0.000 ± 0.000 | 0.10 ± 0.01 | 5.52 ± 0.45 | 0 |
+| `rl` | 7.2 ± 4.1 | 86.4 ± 48.8 | 7.4 ± 4.3 | 9.2 ± 3.5 | 0.43 ± 0.22 | 72617 ± 54058 | 0.000 ± 0.000 | 0.11 ± 0.01 | 5.41 ± 0.15 | 0 |
+| `diffusion` | 5.2 ± 3.1 | 62.4 ± 37.5 | 5.6 ± 3.2 | 9.4 ± 3.4 | 0.38 ± 0.21 | 89651 ± 50050 | 0.000 ± 0.000 | 0.12 ± 0.01 | 5.00 ± 0.26 | 0 |
+| `rl_full` | 1.6 ± 1.9 | 19.2 ± 22.3 | 1.6 ± 1.9 | 7.0 ± 1.8 | 0.17 ± 0.17 | 201297 ± 119542 | 0.000 ± 0.000 | 0.14 ± 0.02 | 4.76 ± 0.15 | 0 |
+| `diffusion_full` | 0.4 ± 0.5 | 4.8 ± 5.9 | 0.4 ± 0.5 | 8.6 ± 1.9 | 0.05 ± 0.07 | 353732 ± 8696 | 0.000 ± 0.000 | 0.28 ± 0.05 | 4.52 ± 0.18 | 0 |
+| `vla` | 1.2 ± 1.2 | 14.4 ± 14.0 | 1.6 ± 1.4 | 22.2 ± 25.0 | 0.09 ± 0.08 | 217098 ± 110022 | 0.000 ± 0.000 | 0.15 ± 0.02 | 4.01 ± 0.19 | 0 |
+| `hybrid_llm` | 5.0 ± 2.8 | 60.0 ± 33.9 | 5.6 ± 2.7 | 10.4 ± 4.6 | 0.35 ± 0.17 | 126291 ± 120615 | 0.000 ± 0.000 | 0.12 ± 0.01 | 4.28 ± 0.27 | 0 |
+| `hybrid_vla` | 1.2 ± 1.2 | 14.4 ± 14.0 | 1.6 ± 1.4 | 22.2 ± 25.0 | 0.09 ± 0.08 | 217098 ± 110022 | 0.000 ± 0.000 | 0.14 ± 0.01 | 4.29 ± 0.16 | 0 |
 
 Brains:
 
@@ -34,44 +34,50 @@ Brains:
 
 | brain | seed | backend | decisions | tool calls | malformed rate | validator rejections | fallbacks | mean latency (s) |
 |---|---|---|---|---|---|---|---|---|
-| `hybrid_llm` | 1 | mock:mock-policy-v1 | 8 | 10 | 0.000 | 0 | 0 | 0.0002 |
-| `hybrid_llm` | 2 | mock:mock-policy-v1 | 8 | 10 | 0.000 | 0 | 0 | 0.0002 |
-| `llm_mock` | 1 | mock:mock-policy-v1 | 180 | 26 | 0.000 | 0 | 0 | 0.0002 |
-| `llm_mock` | 2 | mock:mock-policy-v1 | 180 | 13 | 0.000 | 0 | 0 | 0.0002 |
+| `hybrid_llm` | 1 | mock:mock-policy-v1 | 17 | 17 | 0.000 | 0 | 0 | 0.0002 |
+| `hybrid_llm` | 2 | mock:mock-policy-v1 | 9 | 9 | 0.000 | 0 | 0 | 0.0002 |
+| `hybrid_llm` | 3 | mock:mock-policy-v1 | 12 | 12 | 0.000 | 0 | 0 | 0.0002 |
+| `hybrid_llm` | 4 | mock:mock-policy-v1 | 10 | 10 | 0.000 | 0 | 0 | 0.0003 |
+| `hybrid_llm` | 5 | mock:mock-policy-v1 | 19 | 19 | 0.000 | 0 | 0 | 0.0002 |
+| `llm_mock` | 1 | mock:mock-policy-v1 | 300 | 13 | 0.000 | 0 | 0 | 0.0001 |
+| `llm_mock` | 2 | mock:mock-policy-v1 | 300 | 17 | 0.000 | 0 | 0 | 0.0001 |
+| `llm_mock` | 3 | mock:mock-policy-v1 | 300 | 18 | 0.000 | 0 | 0 | 0.0002 |
+| `llm_mock` | 4 | mock:mock-policy-v1 | 300 | 10 | 0.000 | 0 | 0 | 0.0001 |
+| `llm_mock` | 5 | mock:mock-policy-v1 | 300 | 13 | 0.000 | 0 | 0 | 0.0002 |
 
 ## Per-robot picks (sum over seeds)
 
 | brain | robot | picked | pick_failed | lost |
 |---|---|---|---|---|
 | `fsm` | scout_0 | 0 | 0 | 0 |
-| `fsm` | picker_drone_0 | 1 | 0 | 0 |
-| `fsm` | harvester_0 | 5 | 0 | 6 |
+| `fsm` | picker_drone_0 | 2 | 0 | 40 |
+| `fsm` | harvester_0 | 34 | 0 | 7 |
 | `llm_mock` | scout_0 | 0 | 0 | 0 |
-| `llm_mock` | picker_drone_0 | 0 | 0 | 3 |
-| `llm_mock` | harvester_0 | 11 | 0 | 4 |
+| `llm_mock` | picker_drone_0 | 1 | 0 | 37 |
+| `llm_mock` | harvester_0 | 33 | 0 | 6 |
 | `rl` | scout_0 | 0 | 0 | 0 |
-| `rl` | picker_drone_0 | 0 | 0 | 0 |
-| `rl` | harvester_0 | 7 | 0 | 3 |
+| `rl` | picker_drone_0 | 1 | 0 | 39 |
+| `rl` | harvester_0 | 36 | 0 | 7 |
 | `diffusion` | scout_0 | 0 | 0 | 0 |
-| `diffusion` | picker_drone_0 | 0 | 0 | 0 |
-| `diffusion` | harvester_0 | 7 | 0 | 6 |
+| `diffusion` | picker_drone_0 | 1 | 0 | 43 |
+| `diffusion` | harvester_0 | 27 | 0 | 4 |
 | `rl_full` | scout_0 | 0 | 0 | 0 |
-| `rl_full` | picker_drone_0 | 0 | 0 | 3 |
-| `rl_full` | harvester_0 | 1 | 0 | 5 |
+| `rl_full` | picker_drone_0 | 0 | 0 | 32 |
+| `rl_full` | harvester_0 | 8 | 0 | 3 |
 | `diffusion_full` | scout_0 | 0 | 0 | 0 |
-| `diffusion_full` | picker_drone_0 | 0 | 0 | 4 |
-| `diffusion_full` | harvester_0 | 2 | 0 | 2 |
+| `diffusion_full` | picker_drone_0 | 0 | 0 | 39 |
+| `diffusion_full` | harvester_0 | 2 | 0 | 4 |
 | `vla` | scout_0 | 0 | 0 | 0 |
-| `vla` | picker_drone_0 | 1 | 0 | 2 |
-| `vla` | harvester_0 | 1 | 0 | 3 |
+| `vla` | picker_drone_0 | 2 | 0 | 44 |
+| `vla` | harvester_0 | 6 | 0 | 67 |
 | `hybrid_llm` | scout_0 | 0 | 0 | 0 |
-| `hybrid_llm` | picker_drone_0 | 0 | 0 | 3 |
-| `hybrid_llm` | harvester_0 | 8 | 0 | 4 |
+| `hybrid_llm` | picker_drone_0 | 1 | 0 | 46 |
+| `hybrid_llm` | harvester_0 | 27 | 0 | 6 |
 | `hybrid_vla` | scout_0 | 0 | 0 | 0 |
-| `hybrid_vla` | picker_drone_0 | 1 | 0 | 2 |
-| `hybrid_vla` | harvester_0 | 1 | 0 | 3 |
+| `hybrid_vla` | picker_drone_0 | 2 | 0 | 44 |
+| `hybrid_vla` | harvester_0 | 6 | 0 | 67 |
 
-Reproduce: `python scripts/compare_brains.py --cfg configs/scenarios/small_test.yaml --duration 180 --seeds 2`
+Reproduce: `python scripts/compare_brains.py --cfg configs/scenarios/small_test.yaml --duration 300 --seeds 5`
 
 
 ## Findings (agent B, 2026-12-06, sweep `runs/sweep_20261206-033553_brains`)
