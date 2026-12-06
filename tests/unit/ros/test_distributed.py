@@ -48,6 +48,9 @@ def test_remote_brain_drives_robot():
         t0 = time.time()       # wait until the brain node is connected
         while bus.node.count_subscribers("/ground_0/brain_obs") == 0 and time.time() - t0 < 15:
             time.sleep(0.05)
+        # ...and until its brain_events publisher is discovered (else status updates can be lost)
+        while bus.node.count_publishers("/ground_0/brain_events") == 0 and time.time() - t0 < 15:
+            time.sleep(0.05)
         g = sim.robot_by_id["ground_0"]
         x0 = g.state.pose.x
         w = time.perf_counter()

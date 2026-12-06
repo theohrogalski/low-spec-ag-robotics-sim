@@ -45,16 +45,18 @@ def _child_main(conn, cfg, overrides, seed, snapshot_hz):          # pragma: no 
     last = time.perf_counter()
     last_snap = 0.0
     st = {"steps_total": 0, "step_ms": 0.0, "achieved_speed": 0.0, "error": None, "t": 0.0}
+    halted = False                                    # a sim.step() raised: stop stepping until a call succeeds
     rate_w, rate_steps = last, 0
 
     def advance(n):
+        nonlocal halted
         done = 0
         for _ in range(n):
             t0 = time.perf_counter()
             try:
                 sim.step()
             except Exception as e:  # noqa: BLE001
-                st["error"] = f"{type(e).__name__}: {e}"
+                st["error"], halted = f"{type(e).__name__}: {e}", True
                 return done, False
             ms = (time.perf_counter() - t0) * 1000.0
             st["step_ms"] = ms if st["step_ms"] == 0 else st["step_ms"] * 0.95 + ms * 0.05
@@ -118,8 +120,11 @@ def _child_main(conn, cfg, overrides, seed, snapshot_hz):          # pragma: no 
                     from agsim.gui.simrunner import set_camera_view
                     set_camera_view(sim, msg[1], bool(msg[2]))
                 elif op == "call":
+                    # a failed call (e.g. unknown brain) is reported but does not stop the sim;
+                    # a successful call (e.g. reset) clears a previous error / halt
                     try:
                         getattr(sim, msg[1])(*msg[2])
+                        st["error"], halted = None, False
                         if msg[1] == "reset":
                             sent.clear()
                     except Exception as e:  # noqa: BLE001
@@ -130,7 +135,7 @@ def _child_main(conn, cfg, overrides, seed, snapshot_hz):          # pragma: no 
         now = time.perf_counter()
         wall_dt = min(now - last, 0.25)
         last = now
-        if paused or st["error"]:
+        if paused or halted:
             st["achieved_speed"] = 0.0
             if now - last_snap > 0.25:
                 send_snapshot()

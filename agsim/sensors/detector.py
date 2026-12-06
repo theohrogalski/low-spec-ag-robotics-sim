@@ -85,7 +85,8 @@ def detection_probability(vis, d_px, illum, p):
 
 DEFAULTS = dict(p_max=0.97, v50=0.35, k_v=10.0, s50=10.0, k_s=2.5, L50=0.15, k_i=15.0,
                 input_width=640, max_range=4.0, z_min=0.1, max_candidates=150, n_vis_samples=8,
-                fp_rate=0.5, fp_foliage_ref=20.0, nms_iou=0.6, occ_bias=0.08, prior_radius=0.04,
+                fp_rate=0.5, fp_foliage_ref=20.0, nms_iou=0.6,
+                vis_cache_frames=3, vis_cache_dist=0.01, vis_cache_angle_deg=0.5, occ_bias=0.08, prior_radius=0.04,
                 bbox_center_jitter=0.05, bbox_size_jitter=0.08, ripeness_noise=0.08,
                 illumination=1.0, backlight_penalty=0.5, sun_dir=(0.4, 0.3, 0.85),
                 depth_subpixel=0.08, depth_f_px=447.0, depth_baseline=0.050)
@@ -143,18 +144,74 @@ class LearnedDetector:
         L = self.illumination(Rwo)
         boxes, scores, dets = [], [], []
         if ids.size:
-            vis = np.clip(np.asarray(env.fruit_visibility(p_cam, ids, int(P["n_vis_samples"])), float), 0, 1)
+            vis = self._visibility(env, p_cam, Rwo, ids)
             rad = env.fruits.radius[ids]
             z = X[:, 2]
             pdet = detection_probability(vis, 2 * rad * f_in / z, L, P)
-            hit = rng.random(ids.size) < pdet
-            for k in np.nonzero(hit)[0]:
-                d = self._make(cam, X[k], float(rad[k]), float(vis[k]), int(ids[k]),
-                               float(env.fruits.ripeness[ids[k]]), float(pdet[k]), rng, R_out, p_out)
-                if d is not None:
-                    dets.append(d)
+            hit = np.nonzero(rng.random(ids.size) < pdet)[0]
+            if hit.size:
+                dets.extend(self._make_batch(cam, X[hit], rad[hit], vis[hit], ids[hit],
+                                             env.fruits.ripeness[ids[hit]], pdet[hit], rng, R_out, p_out))
         dets.extend(self._false_positives(cam, Rwo, p_cam, env, rng, R_out, p_out))
         return self._nms(dets)
+
+    def _visibility(self, env, p_cam, Rwo, ids):
+        """Visible fraction per candidate (raycasts), cached while the camera is
+        (nearly) stationary: within cache_dist (1 cm) / cache_angle (0.5 deg) of the
+        pose the rays were cast from, for at most cache_frames frames. Scans dwell and
+        picks hold the camera still, so most frames re-use the previous rays."""
+        P = self.p
+        c = getattr(self, "_vcache", None)
+        nf = int(P.get("vis_cache_frames", 3))
+        if c is not None and nf > 0 and c[3] < nf and np.linalg.norm(p_cam - c[0]) < P.get("vis_cache_dist", 0.01) \
+                and float(np.trace(Rwo.T @ c[1])) > 1.0 + 2.0 * math.cos(math.radians(P.get("vis_cache_angle_deg", 0.5))):
+            known = c[2]
+            miss = np.array([i not in known for i in ids.tolist()], bool)
+            if miss.any():
+                v = np.clip(np.asarray(env.fruit_visibility(p_cam, ids[miss], int(P["n_vis_samples"])), float), 0, 1)
+                known.update(zip(ids[miss].tolist(), v.tolist()))
+            c[3] += 1
+            return np.array([known[i] for i in ids.tolist()], float)
+        vis = np.clip(np.asarray(env.fruit_visibility(p_cam, ids, int(P["n_vis_samples"])), float), 0, 1)
+        self._vcache = [np.array(p_cam, float), np.array(Rwo, float), dict(zip(ids.tolist(), vis.tolist())), 0]
+        return vis
+
+    def _make_batch(self, cam, X, r, vis, fid, rip, pdet, rng, R_out, p_out):
+        """Vectorised ``_make`` over hits (same per-detection noise model)."""
+        P = self.p
+        n = X.shape[0]
+        uv = cam.project(X)
+        rp = cam.fx * r / X[:, 2]
+        sv = np.sqrt(np.maximum(vis, 0.05))
+        size = 2 * rp * sv * np.exp(P["bbox_size_jitter"] * rng.standard_normal(n))
+        ang = rng.uniform(0, 2 * math.pi, n)
+        shift = (1 - sv) * rp
+        cj = P["bbox_center_jitter"]
+        c = uv + shift[:, None] * np.stack([np.cos(ang), np.sin(ang)], 1) + (cj * 2 * rp)[:, None] * rng.standard_normal((n, 2))
+        b0 = np.maximum(0.0, c[:, 0] - size / 2)
+        b1 = np.maximum(0.0, c[:, 1] - size / 2)
+        b2 = np.minimum(float(cam.width), c[:, 0] + size / 2)
+        b3 = np.minimum(float(cam.height), c[:, 1] + size / 2)
+        sig_px = cj * 2 * rp + shift / 2
+        z_surf = X[:, 2] - r
+        sz = d435_depth_sigma(z_surf, P["depth_subpixel"], P["depth_f_px"], P["depth_baseline"])
+        zm = z_surf + sz * rng.standard_normal(n) - (1 - vis) * rng.uniform(0, P["occ_bias"], n)
+        zc = np.maximum(zm + P["prior_radius"], P["z_min"])
+        Xo = np.stack([(c[:, 0] - cam.cx) / cam.fx, (c[:, 1] - cam.cy) / cam.fy, np.ones(n)], 1) * zc[:, None]
+        pos = p_out + Xo @ R_out.T
+        lat2 = (sig_px * zc / cam.fx) ** 2 + 1e-6
+        dep2 = sz ** 2 + P["occ_bias"] ** 2 * (1 - vis) ** 2 / 3 + 0.008 ** 2
+        C = np.zeros((n, 3, 3))
+        C[:, 0, 0] = lat2
+        C[:, 1, 1] = lat2
+        C[:, 2, 2] = dep2
+        C = R_out @ C @ R_out.T
+        score = np.clip(0.55 + 0.4 * pdet + 0.07 * rng.standard_normal(n), 0.25, 0.99)
+        rn = P["ripeness_noise"] + 0.1 * (1 - vis)
+        rip_est = np.clip(rip + rn * rng.standard_normal(n), 0, 1)
+        ok = (b2 > b0) & (b3 > b1)
+        return [Detection(int(fid[k]), (float(b0[k]), float(b1[k]), float(b2[k]), float(b3[k])), float(score[k]),
+                          pos[k], C[k], float(vis[k]), float(rip_est[k])) for k in np.nonzero(ok)[0]]
 
     def _bbox(self, cam, X, r, vis, rng):
         uv = cam.project(X[None])[0]
@@ -297,13 +354,18 @@ class FruitDetectorSensor(Sensor):
                 mcfg[k] = cfg[k]
         self.model = build("detector", mcfg)
         self.pose_provider = None          # callable -> Pose of robot base (estimated)
+        self.pose_cov_fn = None
         if cfg.get("topic"):               # e.g. side pick cameras: camera_left/detections
             self.topic_suffix = str(cfg["topic"])
 
-    def set_pose_provider(self, fn) -> None:
+    def set_pose_provider(self, fn, cov_fn=None) -> None:
         """Use ``fn() -> Pose`` (robot base pose, e.g. EKF estimate) to express
-        detections in world instead of the true pose."""
+        detections in world instead of the true pose. ``cov_fn() -> (6,6)`` (pose
+        covariance, world position + attitude) is propagated into each detection's
+        position_cov: a detection is only as well localised as the camera that saw
+        it (under float RTK a 0.3 m pose bias otherwise spawned duplicate tracks)."""
         self.pose_provider = fn
+        self.pose_cov_fn = cov_fn
 
     def update(self, t, robot, env):
         R, p = sensor_world_RT(self, robot)
@@ -317,6 +379,17 @@ class FruitDetectorSensor(Sensor):
             R_out = Rb @ Rt.T @ Rwo
             p_out = Rb @ (Rt.T @ (p - robot.state.pose.position)) + est.position
         dets = self.model.detect(self.cam, Rwo, p, env, self.rng, R_out, p_out)
+        cf = getattr(self, "pose_cov_fn", None)
+        if cf is not None and dets:
+            C = np.asarray(cf(), float)
+            base = est.position
+            for d in dets:
+                if d.position_cov is None:
+                    continue
+                r = np.asarray(d.position, float) - base      # lever arm base -> fruit
+                J = np.array([[0.0, r[2], -r[1]], [-r[2], 0.0, r[0]], [r[1], -r[0], 0.0]])  # -[r]x
+                Cp = C[:3, :3] + J @ C[3:, 3:] @ J.T + C[:3, 3:] @ J.T + J @ C[3:, :3]
+                d.position_cov = np.asarray(d.position_cov, float) + 0.5 * (Cp + Cp.T)
         r, pch, y = matrix_to_rpy(R)
         cam_pose = np.array([p_out[0], p_out[1], p_out[2], r, pch, y]) if self.pose_provider is None \
             else np.array([*p_out, *matrix_to_rpy(R_out @ R_LINK_FROM_OPTICAL.T)])

@@ -72,50 +72,87 @@ def hero(a, out):
     return kb
 
 
+def _row_side(rows, p):
+    """Unit vector (xy) from the nearest tree-row line to point p, and the row direction."""
+    best = None
+    for x0, y0, x1, y1 in rows:
+        a, b = np.array([x0, y0]), np.array([x1, y1])
+        u = (b - a) / max(np.linalg.norm(b - a), 1e-6)
+        q = a + u * np.clip((p - a) @ u, 0, np.linalg.norm(b - a))
+        d = np.linalg.norm(p - q)
+        if best is None or d < best[0]:
+            best = (d, (p - q) / max(d, 1e-6), u)
+    return best[1], best[2]
+
+
 def closeup(a, out):
-    """A ground harvester picking with its arm while a picker drone works the same tree."""
+    """A ground harvester picking with its arm while a drone works close by. The sim is stepped
+    until the first such moment (after 15 sim-s) and frozen there."""
     app, _ = make_app(a.cfg, a.size, "high", False, 0.0)
     sim, dt = app.sim, app.sim.dt
-    rows = np.asarray(app.static.rows or [(0, 0, 1, 0)], float)
-    u = rows[0, 2:4] - rows[0, 0:2]
-    u /= np.linalg.norm(u)                               # tree-row (= lane) direction
-    best = None
+    rows = list(app.static.rows) or [(0.0, 0.0, 1.0, 0.0)]
+    pick, best = None, None
     for k in range(int(a.closeup_max / dt)):
         sim.step()
-        if k % 25:
+        if k % 20 or sim.t < 15.0:
             continue
-        snap = sim.snapshot()
-        rs = snap["robots"]
-        ground = [r for r in rs if r.get("kind") != "drone" and "pick" in (r.get("status") or "")
-                  and r.get("ee_pos") is not None]
-        drones = [r for r in rs if r.get("kind") == "drone" and "pick" in (r.get("status") or "")]
+        rs = sim.snapshot()["robots"]
+        ground = [r for r in rs if r.get("kind") != "drone" and "pick" in (r.get("status") or "")]
+        drones = [r for r in rs if r.get("kind") == "drone"]
+        pickers = [r for r in drones if "pick" in (r.get("status") or "") or "picker" in r["id"]]
+        drones = pickers or drones
         for g in ground:
             for d in drones:
-                v = np.asarray(d["pose"][:2]) - np.asarray(g["pose"][:2])
-                along, lateral = abs(float(v @ u)), abs(float(v @ np.array([-u[1], u[0]])))
-                arm = np.linalg.norm(np.asarray(g["ee_pos"]) - np.asarray(g["pose"][:3]) - (0, 0, 0.6))
-                score = along + 3.0 * lateral - 0.5 * arm
-                # same lane (no tree row in between), a few metres apart along it
-                if lateral < 1.6 and 1.0 < along < 7.0 and (best is None or score < best[0]):
-                    best = (score, sim.t, g["id"], d["id"])
-        if best is not None and sim.t > a.warmup and best[1] > a.warmup * 0.5:
+                dd = float(np.linalg.norm(np.asarray(d["pose"][:2]) - np.asarray(g["pose"][:2])))
+                if best is None or dd < best[0]:
+                    best = (dd, g["id"], d["id"])
+                if dd < 4.5:
+                    pick = (g["id"], d["id"])
+        if pick:
             break
     app.runner._take_snapshot(force=True)
     clean(app)
     rs = robots(app)
-    if best is None:                                     # fallback: first ground robot
+    if pick or best:
+        gid, did = pick or (best[1], best[2])
+    else:
         gid = next(i for i, r in rs.items() if r.get("kind") != "drone")
         did = next(i for i, r in rs.items() if r.get("kind") == "drone")
-    else:
-        gid, did = best[2], best[3]
     g, d = rs[gid], rs[did]
     pg, pd = np.asarray(g["pose"][:3]), np.asarray(d["pose"][:3])
-    tgt = pg * 0.5 + pd * 0.5 + (0, 0, 0.8)
-    span = np.linalg.norm(pg[:2] - pd[:2])
-    # look down the lane from behind the ground robot: arm in front, drone beyond it
-    side = u if float((pg[:2] - pd[:2]) @ u) > 0 else -u
-    yaw = math.degrees(math.atan2(side[1], side[0])) + 12.0
-    orbit(app, yaw, 9, 3.2 + span * 0.8, tgt, 52)
+    span = float(np.linalg.norm(pg[:2] - pd[:2]))
+    side, u = _row_side(rows, pg[:2])
+    tgt = pg * 0.6 + pd * 0.4 + (0, 0, 0.9)
+    dist, pitch = 5.5 + span * 0.6, math.radians(15)
+    # lanes are only ~3.6 m wide, so a low eye inside one sits in foliage: stand on the headland
+    # (outside the row ends, eye clear of every row segment) and look into the lane
+    outw = u if float((pg[:2] - np.asarray(app.static.center[:2])) @ u) > 0 else -u
+    pref = outw + side * 0.45
+    pref_yaw = math.atan2(pref[1], pref[0])
+
+    def view_ok(yaw):
+        dv = np.array([math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), math.sin(pitch)])
+        eye = tgt + dv * dist
+        fwd = -dv
+        for q in (pg + (0, 0, 0.6), pd):                 # both robots well inside the frame
+            w = q - eye
+            if np.linalg.norm(w) < 4.0 or (w @ fwd) / np.linalg.norm(w) < math.cos(math.radians(20)):
+                return False
+        rd, _ = min(((np.linalg.norm(eye[:2] - (np.array(r_[:2]) + np.clip(
+            (eye[:2] - r_[:2]) @ _u(r_), 0, np.hypot(r_[2] - r_[0], r_[3] - r_[1])) * _u(r_))), 0)
+            for r_ in rows), key=lambda t: t[0])
+        others = [np.asarray(r_["pose"][:3]) for r_ in rs.values()]
+        return rd > 2.4 and min(np.linalg.norm(eye - q) for q in others) > 3.5  # clear of canopy/robots
+
+    def _u(r_):
+        v = np.array([r_[2] - r_[0], r_[3] - r_[1]], float)
+        return v / max(np.linalg.norm(v), 1e-6)
+
+    yaws = sorted((pref_yaw + math.radians(k) for k in range(-180, 180, 6)),
+                  key=lambda y: abs(math.atan2(math.sin(y - pref_yaw), math.cos(y - pref_yaw))))
+    ok = [y for y in yaws if view_ok(y)]
+    yaw = ok[0] if ok else pref_yaw
+    orbit(app, math.degrees(yaw), math.degrees(pitch), dist, tgt, 50)
     print(f"  closeup t={app.sim.t:.1f}s {gid} + {did} (span {span:.1f} m)")
     kb = render(app, out)
     app.close()

@@ -117,3 +117,35 @@ def test_odometry_only_fallback_without_imu():
         if odo.due(t):
             est.on_msg("odom", odo.update(t, robot))
     assert np.linalg.norm(est.p - p) < 0.1
+
+
+def test_baro_bias_does_not_pull_altitude_under_float_rtk():
+    """Regression B19 (2026-12-06): the barometer (0.5 m Gauss-Markov bias) was fused
+    as absolute altitude; once GNSS dropped from RTK fixed to float, z followed the
+    baro bias (0.8 m error on a drone under the canopy). The bias is now estimated while
+    RTK pins z, so after the drop z stays near truth."""
+    from ekf_harness import Barometer
+    rng_seed = 5
+    robot = FakeRobot(kind="drone")
+    imu = ImuSensor({"preset": "bmi088", "rate_hz": 100}, rng=np.random.default_rng(rng_seed))
+    g = GnssSensor({"sky_view": 1.0}, rng=np.random.default_rng(rng_seed + 1))
+    baro = Barometer({"bias_sigma": 0.0}, rng=np.random.default_rng(rng_seed + 2))
+    baro.gm.step = lambda dt: np.array([0.7])                         # constant 0.7 m bias
+    est = Estimator({"imu_preset": "bmi088"}, robot.spec)
+    from ekf_harness import drone_truth
+    p, v, R, a, w = drone_truth(0.0)
+    robot.set_kinematics(p, v, R, a, w)
+    est.reset(robot.state.pose, vel=v)
+    errs = []
+    for k in range(6001):
+        t = k * 0.01
+        if t > 30.0:
+            g.sky_override = 0.6                                       # canopy: RTK float
+        p, v, R, a, w = drone_truth(t)
+        robot.set_kinematics(p, v, R, a, w)
+        for s in (imu, g, baro):
+            if s.due(t):
+                est.on_msg(s.name, s.update(t, robot, None))
+        if t > 40.0 and k % 50 == 0:
+            errs.append(abs(est.p[2] - p[2]))
+    assert np.max(errs) < 0.35, np.max(errs)

@@ -333,7 +333,11 @@ class Simulation:
             if build_sensors_for is None:
                 r.sensors = {}
                 continue
-            s = build_sensors_for(r, self._entries[r.id].get("sensors"), self.rng_hub)
+            rc = (self.cfg.get("compute") or {}).get("raycaster")
+            try:
+                s = build_sensors_for(r, self._entries[r.id].get("sensors"), self.rng_hub, raycaster=rc)
+            except TypeError:                  # older factory signature
+                s = build_sensors_for(r, self._entries[r.id].get("sensors"), self.rng_hub)
             if isinstance(s, dict):
                 r.sensors = s
             elif s is not None:
@@ -492,7 +496,10 @@ class Simulation:
             self._est[r.id] = ad
             for s in r.sensors.values():       # detections expressed with the ESTIMATED pose
                 if callable(getattr(s, "set_pose_provider", None)):
-                    s.set_pose_provider(lambda r=r, ad=ad: ad.pose(r))
+                    try:
+                        s.set_pose_provider(lambda r=r, ad=ad: ad.pose(r), cov_fn=ad.cov)
+                    except TypeError:          # provider without covariance support
+                        s.set_pose_provider(lambda r=r, ad=ad: ad.pose(r))
         self.prior_map = {"lanes": env.lanes(), "trees": env.trees(), "bins": env.bins(),
                           "charging": env.charging_stations(), "bounds": env.bounds()}
         self.belief.set_trees(self.prior_map["trees"])

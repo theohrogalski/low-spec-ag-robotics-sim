@@ -88,6 +88,7 @@ DEFAULT_CTX = {
     "block_force": 15.0,          # N F/T magnitude during approach => blocked
     "stall_time": 1.5,            # s without ee progress => blocked
     "missing_frames": 6,          # camera frames that should contain the fruit w/o a match
+    "missing_time": 2.0,          # s without any sighting before a fruit is declared missing
     "latency": 0.08,              # s detection->command latency compensation
     "recharge_soc": 0.95,
     "recharge_timeout": 3600.0,
@@ -687,8 +688,16 @@ class ScanTreeSkill(BaseSkill):
             self.n_det += len(m.detections)
 
     def _result(self, obs):
-        m = int(obs.belief.m) if obs.belief is not None else 0
-        return dict(n_detections=self.n_det, new_fruit=max(0, m - self.m0), viewpoints=len(self.views),
+        # new CONFIRMED-like tracks on THIS tree only (the belief is shared: counting all new
+        # entries reported every robot's detections and every unconfirmed FP as 'new fruit')
+        new = 0
+        b = obs.belief
+        if b is not None and b.m > self.m0:
+            from agsim.coordination.base import BeliefStatus as BS
+            st = np.asarray(b.status)[self.m0:]
+            tid = np.asarray(b.tree_id)[self.m0:]
+            new = int(np.sum((tid == self.params["tree_id"]) & np.isin(st, [BS.CONFIRMED, BS.ASSIGNED, BS.PICKED])))
+        return dict(n_detections=self.n_det, new_fruit=new, viewpoints=len(self.views),
                     skipped=self.skipped)
 
     def step(self, obs):
@@ -888,7 +897,21 @@ class PickFruitSkill(BaseSkill):
                 should += 1
             if seen:
                 self._unseen_should = 0
+                self._seen_t = obs.t
         self._unseen_should = getattr(self, "_unseen_should", 0) + should
+
+    def _is_missing(self, obs) -> bool:
+        """Fruit declared gone: >= missing_frames in-view frames without a match AND no
+        sighting for missing_time s. (Frame count alone = 0.6 s at the 10 Hz wrist camera;
+        a 20 %-visible fruit is legitimately missed that long.)"""
+        if self._unseen_should < self.ctx["missing_frames"]:
+            return False
+        t0 = getattr(self, "_seen_t", None)
+        if t0 is None:
+            t0 = getattr(self, "_t_start_miss", None)
+            if t0 is None:
+                self._t_start_miss = t0 = obs.t
+        return obs.t - t0 >= self.ctx["missing_time"]
 
     def _in_view(self, m) -> bool:
         cp = np.asarray(getattr(m, "camera_pose", np.zeros(6)), float)
@@ -1034,14 +1057,24 @@ class PickFruitSkill(BaseSkill):
             if self.sub.status == SkillStatus.RUNNING:
                 return cmd
             if self.sub.status == SkillStatus.FAILURE:
-                return self._done(obs, False, "unreachable", detail="navigation " + self.sub.result.get("reason", ""))
+                why = self.sub.result.get("reason", "")
+                near = (self.drone and obs.spec.n_arms > 0 and getattr(self, "body_hold", None) is not None
+                        and float(np.linalg.norm(self.body_hold - obs.pose_est.position)) < 0.35)
+                if not near:
+                    # report WHY navigation failed (Agent B saw many 'unreachable' picks that were
+                    # really goto stalls/timeouts with the base still en route); reachability
+                    # itself is only judged once the base has settled at its stand-off.
+                    return self._done(obs, False, why if why in ("blocked", "timeout") else "unreachable",
+                                      detail="navigation " + why)
+                # drone stopped short by foliage: hold here, the arm covers the last few dm
+                self.body_hold = obs.pose_est.position.copy()
             self.sub = None
             self._set_phase(obs, "settle")
             self._hold_pt = None
             return self.hold(obs)
 
         if ph == "settle":
-            if self._unseen_should >= self.ctx["missing_frames"]:
+            if self._is_missing(obs):
                 return self._done(obs, False, "knocked_off" if self.tracker.n_seen > 0 else "missing")
             speed = float(np.linalg.norm(obs.twist_est.as_array()[:3])) if obs.twist_est is not None else 0.0
             if (speed < 0.08 and T > (0.6 if self.drone else 0.3)) or T > 4.0:
@@ -1054,7 +1087,7 @@ class PickFruitSkill(BaseSkill):
             return self.hold(obs)
 
         if ph == "pregrasp":
-            if self._unseen_should >= self.ctx["missing_frames"]:
+            if self._is_missing(obs):
                 return self._done(obs, False, "knocked_off" if self.tracker.n_seen > 0 else "missing")
             tgt = fruit + a * self.pre_dist
             ee = self._ee(obs)

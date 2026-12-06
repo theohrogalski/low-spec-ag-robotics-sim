@@ -193,6 +193,11 @@ class BrainNode:
             bcfg = {"type": bcfg}
         self.brain = build("brain", bcfg, robot_id=self.rid, spec=self.spec)
         self._subscribe_sensors(info)
+        # Create the brain_events publisher now (publishers are lazy) so DDS discovery with the
+        # sim's RemoteBrain completes before the first real status/event; otherwise short runs can
+        # lose every status update to the discovery race.
+        self.bus.publish_ros(f"/{self.rid}/brain_events", C.event_to_ros(
+            BrainEvent(0.0, self.rid, "status", -1, {"text": "brain node ready"})))
 
     def _subscribe_sensors(self, info: dict) -> None:
         done = self.__dict__.setdefault("_sensor_topics", set())

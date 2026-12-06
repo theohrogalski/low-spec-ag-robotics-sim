@@ -58,6 +58,9 @@ def test_hot_swap_brain_and_allocator(runner):
     runner.step_once(1)
     assert _wait(lambda: runner.error is not None)          # error surfaced, child keeps running
     assert runner.proc.is_alive()
+    t0 = runner.sim_t                                       # ...and a failed call does not freeze the sim
+    runner.step_once(10)
+    assert _wait(lambda: runner.sim_t > t0)
 
 
 def test_proxy_bus_forwards_watched_topics(runner):
@@ -72,6 +75,33 @@ def test_proxy_bus_forwards_watched_topics(runner):
         time.sleep(0.05)
     m = runner.bus.latest(topic)
     assert m is not None and type(m).__name__ == "ImuMsg"
+    runner.paused = True
+
+
+def test_camera_view_renders_on_demand(runner):
+    """Cameras render no pixels by default; camera_view() turns them on for one robot only."""
+    runner.reset(None)                            # fresh episode
+    assert _wait(lambda: runner.sim_t < 0.5)
+    runner.speed = 1.0
+    rid = next(r["id"] for r in runner.snapshot()["robots"] if r.get("kind") != "drone")
+    topic = f"/{rid}/camera/rgb"
+
+    def poll(n):
+        for _ in range(n):
+            runner.bus.latest(topic)
+            runner.tick(1 / 30)
+            m = runner.bus.latest(topic)
+            if m is not None and getattr(m, "data", None) is not None and len(m.data):
+                return m
+            time.sleep(0.05)
+        return None
+
+    runner.paused = False
+    assert poll(20) is None                       # off by default (render_images: false)
+    runner.camera_view(rid, True)
+    m = poll(150)
+    assert m is not None and m.data.shape == (240, 320, 3)
+    runner.camera_view(rid, False)
     runner.paused = True
 
 

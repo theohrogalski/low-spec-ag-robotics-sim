@@ -27,7 +27,8 @@ Presets (datasheet typical values):
               zero-rate offset +-1 deg/s (we use 3-sigma; post-calibration
               residual 0.1 deg/s), sensitivity tolerance +-1 %;
               accel noise density 175 ug/sqrt(Hz) (x,y), offset +-20 mg (3-sigma;
-              residual 5 mg), range +-24 g (we use 6 g).  Accel bias stability not
+              residual 5 mg), range +-24 g (used as configured by PX4; 6 g clipped
+              collision stops -> INS velocity error, 2026-12-06).  Accel bias stability not
               in datasheet; 40 ug used (typical consumer MEMS).
   "adis16470" Analog Devices ADIS16470 datasheet (rev. C): gyro ARW
               0.34 deg/sqrt(h), in-run bias stability 8 deg/h, accel VRW
@@ -82,7 +83,7 @@ IMU_PRESETS: dict[str, dict] = {
         accel_turn_on_bias=5e-3 * GRAVITY,       # residual after cal (datasheet +-20 mg raw)
         accel_scale_error=0.01 / 3,
         accel_misalignment=0.002,
-        accel_range=6 * GRAVITY,
+        accel_range=24 * GRAVITY,
         bits=16,
     ),
     "adis16470": dict(

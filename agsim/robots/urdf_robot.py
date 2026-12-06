@@ -512,6 +512,9 @@ class URDFRobot(Robot):
         if self.params.get("collisions", 1) == 0:
             self.state.collided = False
             return False
+        if (old_xyz[0] == new_xyz[0] and old_xyz[1] == new_xyz[1] and old_xyz[2] == new_xyz[2]
+                and old_yaw == new_yaw):
+            return False      # no motion: penetration can not increase (perf: idle robots)
         pen_new, what = self._penetration(env, *new_xyz, new_yaw)
         if pen_new <= 0.0:
             self.state.collided = False

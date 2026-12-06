@@ -143,6 +143,14 @@ def robot_penetration(robot, x, y, z_lo, z_hi, r, fleet) -> tuple[float, str]:
     for o in fleet:
         if o is robot:
             continue
+        # broad phase: bounding circle of the other robot (offsets + radius)
+        bo = getattr(o, "_bound_r", None)
+        if bo is None:
+            offs = np.atleast_1d(np.asarray(getattr(o, "col_offsets", 0.0), float))
+            bo = o._bound_r = float(np.max(np.abs(offs))) + float(getattr(o, "collision_radius", 0.5))
+        op = o.state.pose
+        if math.hypot(x - op.x, y - op.y) >= r + bo:
+            continue
         for ox, oy, ozl, ozh, orr in o.collision_circles():
             if ozl >= z_hi or ozh <= z_lo:
                 continue

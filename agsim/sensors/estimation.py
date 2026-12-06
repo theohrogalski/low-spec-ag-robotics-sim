@@ -117,6 +117,12 @@ class Estimator:
         self.gnss_lever = np.asarray(cfg.get("gnss_lever_arm", (0.0, 0.0, 0.0)), float)
         self.gnss_r_scale = float(cfg.get("gnss_r_scale", 1.5))
         self.gate = float(cfg.get("gnss_gate_chi2", 16.27))     # chi2(3) 99.9 %
+        self.gnss_corr_scale = float(cfg.get("gnss_corr_scale", 25.0))
+        # barometer offset (Gauss-Markov bias of the pressure altitude, BaroSensor
+        # bias_sigma/bias_tau): tracked by a scalar filter outside the 15-state core
+        # (Schmidt-style: baro updates use alt - b_hat with R + P_b).
+        self.baro_bias_sigma = float(cfg.get("baro_bias_sigma", 0.5))
+        self.baro_bias_tau = float(cfg.get("baro_bias_tau", 300.0))
         self.sig_nh = float(cfg.get("nonholonomic_sigma", 0.05))
         self.odom_r_scale = float(cfg.get("odom_r_scale", 1.0))
         # considered (not estimated) time-correlated wheel-radius / slip scale error:
@@ -154,6 +160,10 @@ class Estimator:
         self._imu_seen = False
         self._t_odom = None
         self._gnss_rejects = 0
+        self._bb = None                     # baro bias estimate (m), initialised on first baro
+        self._gnss_ok = None                # (stamp, z variance) of the last accepted GNSS fix
+        self._Pb = self.baro_bias_sigma ** 2
+        self._t_baro = None
         self.n_updates = {"imu": 0, "odom": 0, "gnss": 0, "baro": 0, "ahrs": 0, "gnss_rejected": 0}
 
     # ------------------------------------------------------------ outputs
@@ -308,10 +318,17 @@ class Estimator:
         if la.any():
             H[:, 6:9] = -self.R @ _skew(la)
         Rm = np.asarray(msg.covariance, float) * self.gnss_r_scale
+        if msg.fix_type != 4:
+            # non-RTK-fixed errors are Gauss-Markov correlated over ~1 min (multipath,
+            # float ambiguities): consecutive 10 Hz fixes are NOT independent, so treating
+            # them as such shrank P to ~8 cm while the true error was 0.3 m. Inflate R by
+            # ~the number of correlated samples the filter would otherwise average.
+            Rm = Rm * self.gnss_corr_scale
         gate = self.gate if self._gnss_rejects < 10 else None
         if self._update(r, H, Rm, gate):
             self._gnss_rejects = 0
             self.n_updates["gnss"] += 1
+            self._gnss_ok = (float(msg.header.stamp), float(Rm[2, 2]))
         else:
             self._gnss_rejects += 1
             self.n_updates["gnss_rejected"] += 1
@@ -319,7 +336,36 @@ class Estimator:
                 self.P[0:3, 0:3] += np.diag(np.maximum(r * r, 0.01))
 
     def _on_baro(self, msg: AltitudeMsg):
+        """Baro = z + b + noise, b a slow Gauss-Markov offset (~0.5 m). Fusing it as an
+        absolute altitude made z follow the baro bias as soon as GNSS degraded to float
+        (0.8 m z error under the canopy -> duplicate fruit tracks, missed drone picks).
+        Now b is estimated while z is well known (RTK) and the core update uses
+        alt - b_hat with variance var + P_b, i.e. the baro acts as a relative sensor."""
+        alt, var = float(msg.altitude), float(msg.variance)
+        # AltitudeMsg.variance = white + bias variance (BaroSensor); the bias part is
+        # carried by P_b here, so only the white part is per-sample noise
+        var = max(var - self.baro_bias_sigma ** 2, 0.03 ** 2)
+        t = float(msg.header.stamp)
+        if self._bb is None:
+            # zero-mean GM prior (initialising from alt - z_est would correlate b with the
+            # initial z error, which this Schmidt-style filter can not represent)
+            self._bb, self._Pb = 0.0, self.baro_bias_sigma ** 2
+        elif self._t_baro is not None:
+            dt = min(max(t - self._t_baro, 0.0), 1.0)
+            a = math.exp(-dt / self.baro_bias_tau)
+            self._bb *= a
+            self._Pb = a * a * self._Pb + (1 - a * a) * self.baro_bias_sigma ** 2
+        self._t_baro = t
+        # 1) bias update from the current z estimate (correlation with the core ignored),
+        # only while an accepted GNSS fix pins z (else the bias would absorb INS drift)
+        g = getattr(self, "_gnss_ok", None)
+        if g is not None and t - g[0] < 1.0 and g[1] < 0.15 ** 2:
+            rb = alt - self.p[2] - self._bb
+            kb = self._Pb / (self._Pb + var + self.P[2, 2])
+            self._bb += kb * rb
+            self._Pb *= (1 - kb)
+        # 2) core update with the de-biased altitude
         H = np.zeros((1, 15)); H[0, 2] = 1.0
-        r = np.array([msg.altitude - self.p[2]])
-        if self._update(r, H, np.array([[float(msg.variance)]])):
+        r = np.array([alt - self._bb - self.p[2]])
+        if self._update(r, H, np.array([[var + self._Pb]])):
             self.n_updates["baro"] += 1

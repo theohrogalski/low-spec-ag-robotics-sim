@@ -1,7 +1,7 @@
 """Render quality presets.
 
 Tuned for llvmpipe (software GL, 8 ARM cores) at 1280x720:
-  low    >= 50 FPS  (render scale 0.45, bilinear upscale, impostor foliage, coarse LOD)
+  low    >= 50 FPS  (render scale 0.42, bilinear upscale, impostor foliage, coarse LOD)
   medium >= 30 FPS  (render scale 0.6, impostor foliage beyond 10 m, clouds)
   high   best looks  (full res, FXAA, shadow map, fine LOD, clouds)
 See docs/teams/gui.md for measured numbers (scripts/bench_gui.py).
@@ -35,8 +35,8 @@ class Quality:
 
 
 PRESETS: dict[str, Quality] = {
-    "low": Quality("low", render_scale=0.45, fxaa=False, msaa=0, shadow_map=0,
-                   foliage_lod=(0, -1, -1), lod_dist=(8.0, 25.0), draw_dist=70.0,
+    "low": Quality("low", render_scale=0.42, fxaa=False, msaa=0, shadow_map=0,
+                   foliage_lod=(0, -1, -1), lod_dist=(8.0, 25.0), draw_dist=60.0,
                    fruit_dist=25.0, twig_dist=6.0, capsule_lod=((5, 0), (4, 0)),
                    ground_octaves=1, clouds=False, fog_density=0.006, leaf_detail=False, flat_band=1),
     "medium": Quality("medium", render_scale=0.6, fxaa=False, msaa=0, shadow_map=0,

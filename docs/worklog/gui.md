@@ -1,15 +1,19 @@
 # gui work log
 ## Current state            (rewrite in place)
-- (Continued by consolidated agent C; detailed log docs/worklog/agent_interfaces.md.) As of 2026-12-06T03:44:12-05:00:
+- (Continued by consolidated agent C; detailed log docs/worklog/agent_interfaces.md.) As of 2026-12-06T08:25-05:00 (COMPLETE):
 - Done: app.py (agsim-gui, --cfg real Simulation with demo fallback, --sim-mode, --screenshot), simrunner.py (thread/inline + call/prewarm/camera_view),
   simproc.py (ProcessRunner: real sim in a child process -> no GIL contention), dashboard.py (fleet cards + brain hot-swap from registry,
   allocator combo, play/pause/step/reset/speed, ImPlot charts, events, agent trace, sensors tab with on-demand camera rendering + detections,
   profiler, quality presets, screenshot/record), theme.py, imgui_backend.py (draw-list filter, stale texture fix).
 - Perf: ground albedo bake, far-band flat impostors, canopy cluster LOD (far), pow-free tonemap/fog, cached dashboard composited in post.
 - Tests: tests/unit/gui (21 tests, ~5 s): shaders, headless pixel stats on the real sim, instance counts/culling/LOD, UI cache, map mode, CLI screenshot, ProcessRunner.
-- In progress: scripts/gui_screenshots.py (real sim, 1600x900), bench numbers (LP_NUM_THREADS=4), docs/teams/gui.md.
+- Tests: +1 camera_view test (22 total).
+- FPS (LP_NUM_THREADS=4, 1280x720, UI on, sim running): low 51.5, medium 30.9, high 9.5 (targets met). See docs/teams/gui.md.
+- Screenshots: scripts/gui_screenshots.py --presets -> docs/screenshots/ (hero_orchard, closeup_arm_drone, dashboard, map_mode,
+  sensor_view, preset_*), each < 2 MB.
 ## Next steps               (ordered; rewrite in place)
-1. Screenshots -> docs/screenshots; bench table; docs/teams/gui.md.
+1. COMPLETE (2026-12-06T08:25): 22 gui tests + 74 ros pass. Ideas: high preset is ~9.5 FPS on llvmpipe (436k tris; a coarser near foliage LOD would help);
+   closeup camera search is heuristic and scenario-dependent.
 ## Decisions & rationale    (append)
 - Own moderngl ImGui renderer instead of imgui_bundle python backends — those need PyOpenGL (not installed).
 - Fruit = 2-tri sphere impostors; foliage mid/far = impostors with gl_FragDepth — llvmpipe vertex work is

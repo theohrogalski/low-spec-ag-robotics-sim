@@ -28,7 +28,7 @@ _PROVIDERS: dict[str, list[str]] = {
     "coordinator": ["agsim.coordination"],
     "allocator": ["agsim.coordination"],
     "detector": ["agsim.sensors"],
-    "bus": ["agsim.core.bus"],
+    "bus": ["agsim.core.bus", "agsim.ros.bus"],
     "recorder": ["agsim.data"],
     "raycaster": ["agsim.sensors.raycast"],
     "llm_backend": ["agsim.control.llm"],

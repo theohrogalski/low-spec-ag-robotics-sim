@@ -28,3 +28,18 @@
   (stall -> egress to aisle centre -> 'blocked'; scan skips blocked viewpoints); B17 drone egress/descend points from
   push_out() left the aisle (nav._aisle_point). Drone picker: body stand-off + arm reach (skills._drone_arm_cmd),
   wrist detector. Collision gate allows sliding (pen not increasing). All suites green.
+- 2026-12-06T05:00-05:00 — Agent B findings. B18 belief FPs/duplicates: confirmed foliage FPs (score ~0.5) and
+  duplicate tracks 4-7 cm apart (occlusion depth bias). Added BeliefManager confirm_score (0.65) + merge_dist (0.05 m)
+  in configs/scenarios/orchard_default.yaml. small_test 60 s: confirmed FPs 241->1, dups 66->18, precision 0.20->0.89.
+  (Note: an earlier probe mask st>=1 counted REJECTED tracks; fixed.) Perf profile 10 s default: detector 6.7 s
+  (visibility rays 3.3), belief ingest 4.3, collision gate 2.6, lidar 1.4 (of 19.8 s under cProfile; 1.03x RT plain).
+- 2026-12-06T05:40-05:00 — Root cause of B's belief duplicates = drone pose error (picker p90 1.0 m, scout 0.37 m):
+  B19 baro fused as absolute altitude (0.5 m GM bias) -> z followed baro bias under float RTK; now Schmidt baro-bias
+  estimate learned only while an accepted GNSS fix pins z (estimation._on_baro). B15b BMI088 preset +-6 g clipped
+  collision stops (now +-24 g as PX4 configures). B20 float/DGPS GNSS errors are GM-correlated (tau 60 s) but fused as
+  white -> P 8 cm vs 0.3 m true; R *= gnss_corr_scale (25) for non-fixed; detector propagates EKF pose cov into
+  position_cov (sim passes cov_fn); belief max_new_sigma 0.15 (badly localised dets update, never seed).
+  Tried adaptive association radius: worse (shared frame bias), reverted. small_test 200 s: precision 0.26->0.82,
+  recall 0.94, dups 639->50. Also: scan new_fruit counts this tree's confirmed tracks only; pick navigation failures
+  report goto reason (blocked/timeout) instead of 'unreachable'; 'missing' needs 2 s without sighting too.
+  Tests: ekf_harness matches estimator to white GNSS / zero baro bias; new regression tests (belief x3, baro).

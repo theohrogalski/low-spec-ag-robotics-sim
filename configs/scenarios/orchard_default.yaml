@@ -84,6 +84,7 @@ belief:
   cov_scale: 2.0          # detector covariance calibration (reported cov is ~3x optimistic,
   min_sigma: 0.02         #   see docs/teams/runtime.md); floor 2 cm per axis
   confirm_score: 0.65     # mean detector score to confirm (foliage FPs score 0.3-0.7, fruit p10 0.74)
+  max_new_sigma: 0.15     # m; worse-localised detections (pose cov propagated) only update tracks
   merge_dist: 0.05        # m; closer track centres are one fruit (real fruit spacing >= ~7 cm)
 
 recording:

@@ -148,3 +148,46 @@ def test_tree_labelling():
     det = Detection(3, (0, 0, 1, 1), 0.9, np.array([4.6, 0.2, 1.0]), np.eye(3) * 1e-4, 1, 1)
     b.ingest(DetectionsMsg(Header(0, "c"), [det]))
     assert b.tree_id[0] == 9
+
+
+def _det(p, score, sigma=0.01, gt=0):
+    return Detection(gt, (0, 0, 1, 1), score, np.asarray(p, float), np.eye(3) * sigma ** 2, 1.0, 0.7)
+
+
+def test_confirm_score_keeps_foliage_false_positives_unconfirmed():
+    """Regression B18 (2026-12-06): persistent foliage FPs (score ~0.3-0.7) were
+    confirmed after 3 sightings -> detection precision 0.2. confirm_score gates on the
+    running mean detector score."""
+    b = BeliefManager({"min_obs": 3, "miss_model": False, "confirm_score": 0.65})
+    for k in range(6):
+        b.ingest(DetectionsMsg(Header(0.1 * k, "cam"), [_det((0, 0, 1), 0.5, gt=-1), _det((1, 0, 1), 0.85)],
+                               np.zeros(6)), "r0")
+    assert b.m == 2
+    assert b.status[0] == BS.CANDIDATE and b.status[1] == BS.CONFIRMED
+
+
+def test_merge_dist_fuses_duplicate_tracks():
+    """Regression B18: two tracks 4 cm apart (occlusion depth bias / pose error) are one
+    fruit (real centres are >= ~1 diameter apart); fruit 9 cm apart stay separate."""
+    b = BeliefManager({"min_obs": 1, "miss_model": False, "gate_dist": 0.02, "gate_chi2": 1.0,
+                       "merge_dist": 0.05})
+    for k in range(3):
+        b.ingest(DetectionsMsg(Header(0.1 * k, "cam"), [_det((0, 0, 1), 0.9, 0.002, 0),
+                                                         _det((0.09, 0, 1), 0.9, 0.002, 1)], np.zeros(6)), "r0")
+    b.ingest(DetectionsMsg(Header(1.0, "cam"), [_det((0.04, 0, 1), 0.9, 0.002, 0)], np.zeros(6)), "r0")
+    b.ingest(DetectionsMsg(Header(1.1, "cam"), [_det((0.035, 0, 1), 0.9, 0.002, 0)], np.zeros(6)), "r0")
+    b.maintain(1.2)                                   # merge pass runs with maintenance (1 Hz)
+    live = np.isin(b.status, [BS.CANDIDATE, BS.CONFIRMED])
+    assert live.sum() == 2 and b.n_merged >= 1
+
+
+def test_poorly_localised_detections_do_not_seed_tracks():
+    """Regression B20: under float RTK a drone's detections share a ~0.3 m pose bias and
+    mapped every fruit a second time. With the pose covariance propagated into
+    position_cov, max_new_sigma stops them seeding tracks; they still update tracks."""
+    b = BeliefManager({"min_obs": 1, "miss_model": False, "max_new_sigma": 0.15})
+    b.ingest(DetectionsMsg(Header(0.0, "cam"), [_det((0, 0, 1), 0.9, 0.3)], np.zeros(6)), "r0")
+    assert b.m == 0
+    b.ingest(DetectionsMsg(Header(0.1, "cam"), [_det((0, 0, 1), 0.9, 0.01)], np.zeros(6)), "r0")
+    b.ingest(DetectionsMsg(Header(0.2, "cam"), [_det((0.05, 0, 1), 0.9, 0.3)], np.zeros(6)), "r0")
+    assert b.m == 1 and b.n_obs[0] == 2

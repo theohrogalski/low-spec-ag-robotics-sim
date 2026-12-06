@@ -55,7 +55,15 @@ def run(seed, T=30.0, dt=0.01, kind="small_4w", est_cfg=None, gnss_cfg=None, sam
         sensors.append(Barometer({"bias_sigma": 0.0}, rng=np.random.default_rng(seed + 3)))
     else:
         sensors.append(WheelOdometry({"preset": "skid_wheel"}, rng=np.random.default_rng(seed + 3)))
-    est = Estimator(dict({"imu_preset": preset}, **(est_cfg or {})), robot.spec)
+    gc = dict({"sky_view": 0.65, "time_correlated": False}, **(gnss_cfg or {}))
+    # the estimator's noise model must match the sensor: white (uncorrelated) GNSS errors
+    # need no correlation inflation of R
+    base = {"imu_preset": preset}
+    if not gc.get("time_correlated", True):
+        base["gnss_corr_scale"] = 1.0
+    if kind == "drone":
+        base["baro_bias_sigma"] = 1e-3          # the harness barometer has bias_sigma 0
+    est = Estimator(dict(base, **(est_cfg or {})), robot.spec)
     p, v, R, a, w = truth(0.0)
     robot.set_kinematics(p, v, R, a, w)
     # initial estimate drawn from the initial covariance

@@ -111,6 +111,8 @@ class BeliefManager:
     min_score 0.0 (detections below are ignored), initial_capacity 1024,
     confirm_score 0.0 (a CANDIDATE is confirmed only once its running mean detector
     score reaches this: foliage false positives score ~0.3-0.7, real fruit ~0.75-0.95),
+    max_new_sigma 0.0 (m; > 0: detections whose largest position std exceeds this
+    never create tracks, only update them),
     merge_dist 0.0 (m; > 0 merges a track into an older one whose centre is closer
     than this: two real fruit centres can not be closer than ~one fruit diameter, so
     such pairs are duplicates from occlusion depth bias / pose error).
@@ -137,6 +139,7 @@ class BeliefManager:
         self.view_range = float(cfg.get("view_range", 2.5))
         self.min_score = float(cfg.get("min_score", 0.0))
         self.confirm_score = float(cfg.get("confirm_score", 0.0))
+        self.max_new_sigma = float(cfg.get("max_new_sigma", 0.0))
         self.merge_dist = float(cfg.get("merge_dist", 0.0))
         self.n_merged = 0
         self._cap0 = int(cfg.get("initial_capacity", 1024))
@@ -253,13 +256,14 @@ class BeliefManager:
         h = self.gate_max
         return (int(np.floor(p[0] / h)), int(np.floor(p[1] / h)), int(np.floor(p[2] / h)))
 
-    def _neighbours(self, p) -> list[int]:
+    def _neighbours(self, p, k: int = 1) -> list[int]:
         cx, cy, cz = self._cell(p)
         out = []
         grid = self._grid
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                for dz in (-1, 0, 1):
+        rng = range(-k, k + 1)
+        for dx in rng:
+            for dy in rng:
+                for dz in rng:
                     lst = grid.get((cx + dx, cy + dy, cz + dz))
                     if lst:
                         out.extend(lst)
@@ -362,47 +366,87 @@ class BeliefManager:
                 and self._evidence[i] > 0 and self._score[i] >= self.confirm_score):
             self._status[i] = BeliefStatus.CONFIRMED
         self._move(i)
-        if self.merge_dist > 0:
-            self._merge_duplicates(i)
 
-    def _merge_duplicates(self, i: int) -> None:
-        """Absorb track i into an older active track closer than merge_dist (or the
-        reverse when i is the older one). The absorbed track becomes REJECTED."""
-        p = self._est_pos[i]
-        md2 = self.merge_dist ** 2
-        for j in self._neighbours(p):
-            if j == i or self._status[j] not in _MERGEABLE:
-                continue
-            d = self._est_pos[j] - p
-            if float(d @ d) > md2:
-                continue
-            keep, drop = (j, i) if j < i else (i, j)
-            if self._status[drop] not in (BeliefStatus.CANDIDATE, BeliefStatus.CONFIRMED):
-                continue                    # never drop a track a robot is working on
-            # information-form fusion of the two estimates
-            Pk, Pd = self._cov[keep], self._cov[drop]
-            S = Pk + Pd
-            K = Pk @ np.linalg.inv(S)
-            self._est_pos[keep] = self._est_pos[keep] + K @ (self._est_pos[drop] - self._est_pos[keep])
-            P = (np.eye(3) - K) @ Pk
-            self._cov[keep] = 0.5 * (P + P.T)
-            nk, nd = int(self._n_obs[keep]), int(self._n_obs[drop])
-            self._score[keep] = (self._score[keep] * nk + self._score[drop] * nd) / max(nk + nd, 1)
-            self._n_obs[keep] = nk + nd
-            self._evidence[keep] += max(self._evidence[drop], 0.0)
-            self._last_seen[keep] = max(self._last_seen[keep], self._last_seen[drop])
-            self._best_vis[keep] = max(self._best_vis[keep], self._best_vis[drop])
-            for g, c in self._votes[drop].items():
-                self._votes[keep][g] = self._votes[keep].get(g, 0) + c
-            v = self._votes[keep]
-            self._gt_id[keep] = max(v, key=v.get)
-            if (self._status[keep] == BeliefStatus.CANDIDATE and self._n_obs[keep] >= self.min_obs
-                    and self._evidence[keep] > 0 and self._score[keep] >= self.confirm_score):
-                self._status[keep] = BeliefStatus.CONFIRMED
-            self._status[drop] = BeliefStatus.REJECTED
-            self._move(keep)
-            self.n_merged += 1
+    def _update_tracks(self, I, Zs, Rs, dets, t) -> None:
+        """Batched ``_update_track`` for distinct tracks I (one association per track per
+        message, guaranteed by the assignment), vectorised KF algebra."""
+        I = np.asarray(I, np.int64)
+        P = self._cov[I]
+        if self.q_pos > 0:
+            P = P + np.eye(3) * self.q_pos
+        S = P + Rs
+        K = np.linalg.solve(S, P).transpose(0, 2, 1)          # P S^-1 (P, S symmetric)
+        dz = Zs - self._est_pos[I]
+        self._est_pos[I] = self._est_pos[I] + np.einsum("nij,nj->ni", K, dz)
+        P = P - K @ P
+        self._cov[I] = 0.5 * (P + P.transpose(0, 2, 1))
+        n = self._n_obs[I] + 1
+        self._n_obs[I] = n
+        self._last_seen[I] = t
+        rip = np.array([float(getattr(d, "ripeness_est", 0.0)) for d in dets])
+        sc = np.array([float(getattr(d, "score", 1.0)) for d in dets])
+        vis = np.array([float(getattr(d, "visibility", 0.0)) for d in dets])
+        self._ripeness[I] += (rip - self._ripeness[I]) / n
+        self._score[I] += (sc - self._score[I]) / n
+        self._best_vis[I] = np.maximum(self._best_vis[I], vis)
+        self._evidence[I] += self.hit_evidence
+        st = self._status
+        for i, d in zip(I.tolist(), dets):
+            g = int(getattr(d, "fruit_id", -1))
+            v = self._votes[i]
+            v[g] = v.get(g, 0) + 1
+            if v[g] > v.get(int(self._gt_id[i]), 0):
+                self._gt_id[i] = g
+            if (st[i] == BeliefStatus.CANDIDATE and self._n_obs[i] >= self.min_obs
+                    and self._evidence[i] > 0 and self._score[i] >= self.confirm_score):
+                st[i] = BeliefStatus.CONFIRMED
+            self._move(i)
+
+    def merge_duplicates(self) -> int:
+        """Fuse active tracks whose centres are closer than merge_dist (KD-tree pass,
+        run from maintain()). The younger track is absorbed and becomes REJECTED."""
+        if self.merge_dist <= 0 or cKDTree is None or self._m < 2:
+            return 0
+        act = np.nonzero(np.isin(self._status[: self._m], _MERGEABLE))[0]
+        if act.size < 2:
+            return 0
+        pairs = cKDTree(self._est_pos[act]).query_pairs(self.merge_dist, output_type="ndarray")
+        n0 = self.n_merged
+        for a, b in pairs:
+            self._merge_pair(int(act[a]), int(act[b]))
+        if self.n_merged != n0:
+            self.version += 1
+        return self.n_merged - n0
+
+    def _merge_pair(self, i: int, j: int) -> None:
+        if self._status[i] not in _MERGEABLE or self._status[j] not in _MERGEABLE:
             return
+        keep, drop = (j, i) if j < i else (i, j)
+        if self._status[drop] not in (BeliefStatus.CANDIDATE, BeliefStatus.CONFIRMED):
+            return                      # never drop a track a robot is working on
+        # information-form fusion of the two estimates
+        Pk, Pd = self._cov[keep], self._cov[drop]
+        S = Pk + Pd
+        K = Pk @ np.linalg.inv(S)
+        self._est_pos[keep] = self._est_pos[keep] + K @ (self._est_pos[drop] - self._est_pos[keep])
+        P = (np.eye(3) - K) @ Pk
+        self._cov[keep] = 0.5 * (P + P.T)
+        nk, nd = int(self._n_obs[keep]), int(self._n_obs[drop])
+        self._score[keep] = (self._score[keep] * nk + self._score[drop] * nd) / max(nk + nd, 1)
+        self._n_obs[keep] = nk + nd
+        self._evidence[keep] += max(self._evidence[drop], 0.0)
+        self._last_seen[keep] = max(self._last_seen[keep], self._last_seen[drop])
+        self._best_vis[keep] = max(self._best_vis[keep], self._best_vis[drop])
+        for g, c in self._votes[drop].items():
+            self._votes[keep][g] = self._votes[keep].get(g, 0) + c
+        v = self._votes[keep]
+        self._gt_id[keep] = max(v, key=v.get)
+        if (self._status[keep] == BeliefStatus.CANDIDATE and self._n_obs[keep] >= self.min_obs
+                and self._evidence[keep] > 0 and self._score[keep] >= self.confirm_score):
+            self._status[keep] = BeliefStatus.CONFIRMED
+        self._status[drop] = BeliefStatus.REJECTED
+        self._move(keep)
+        self.n_merged += 1
 
     def ingest(self, msg, robot_id: str | None = None, t: float | None = None) -> dict:
         """Fuse one DetectionsMsg. Returns {'matched','new','missed'} counts."""
@@ -442,12 +486,22 @@ class BeliefManager:
                     C[J, col] = dm2
                     pairs = self._associate(C, tracks)
             used = set()
-            for j, i in pairs:
-                self._update_track(i, Z[j], Rs[j], dets[j], t)
-                used.add(j)
-                matched_tracks.append(i)
+            if pairs:
+                jj = [j for j, _ in pairs]
+                ii = [i for _, i in pairs]
+                self._update_tracks(ii, Z[jj], Rs[jj], [dets[j] for j in jj], t)
+                used.update(jj)
+                matched_tracks.extend(ii)
+            if self.max_new_sigma > 0:
+                # poorly localised detections (camera pose uncertain, e.g. float RTK under
+                # the canopy; pose covariance is propagated into position_cov) may refine
+                # existing tracks but must not seed new ones: their error is a bias shared by
+                # the whole frame, so they would map every fruit a second time, offset.
+                loc_ok = np.linalg.eigvalsh(Rs)[:, -1] <= self.max_new_sigma ** 2
+            else:
+                loc_ok = np.ones(k, bool)
             for j in range(k):
-                if j not in used:
+                if j not in used and loc_ok[j]:
                     self._new_track(Z[j], Rs[j], dets[j], t)
                     n_new += 1
         n_missed = 0
@@ -516,6 +570,7 @@ class BeliefManager:
                 & (self._evidence[:m] < self.reject_evidence))
         rej = stale | weak
         n = int(rej.sum())
+        self.merge_duplicates()
         if n:
             st[rej] = BeliefStatus.REJECTED
             self.version += 1
