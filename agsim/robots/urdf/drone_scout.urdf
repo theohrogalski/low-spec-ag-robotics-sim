@@ -21,7 +21,7 @@
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="0.5"/>
-      <inertia ixx="0.000804167" ixy="0" ixz="0" iyy="0.00187083" iyz="0" izz="0.00226667"/>
+      <inertia ixx="0.0008041666667" ixy="0" ixz="0" iyy="0.001870833333" iyz="0" izz="0.002266666667"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -62,7 +62,7 @@
     <inertial>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
       <mass value="0.035"/>
-      <inertia ixx="3.23167e-06" ixy="0" ixz="0" iyy="0.000148601" iyz="0" izz="0.000149943"/>
+      <inertia ixx="3.231666667e-06" ixy="0" ixz="0" iyy="0.00014860125" iyz="0" izz="0.0001499429167"/>
     </inertial>
     <visual>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
@@ -78,7 +78,7 @@
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="0.055"/>
-      <inertia ixx="1.56012e-05" ixy="0" ixz="0" iyy="1.56012e-05" iyz="0" izz="1.99733e-05"/>
+      <inertia ixx="1.560124271e-05" ixy="0" ixz="0" iyy="1.560124271e-05" iyz="0" izz="1.997331875e-05"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -115,7 +115,7 @@
     <inertial>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
       <mass value="0.035"/>
-      <inertia ixx="3.23167e-06" ixy="0" ixz="0" iyy="0.000148601" iyz="0" izz="0.000149943"/>
+      <inertia ixx="3.231666667e-06" ixy="0" ixz="0" iyy="0.00014860125" iyz="0" izz="0.0001499429167"/>
     </inertial>
     <visual>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
@@ -131,7 +131,7 @@
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="0.055"/>
-      <inertia ixx="1.56012e-05" ixy="0" ixz="0" iyy="1.56012e-05" iyz="0" izz="1.99733e-05"/>
+      <inertia ixx="1.560124271e-05" ixy="0" ixz="0" iyy="1.560124271e-05" iyz="0" izz="1.997331875e-05"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -168,7 +168,7 @@
     <inertial>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
       <mass value="0.035"/>
-      <inertia ixx="3.23167e-06" ixy="0" ixz="0" iyy="0.000148601" iyz="0" izz="0.000149943"/>
+      <inertia ixx="3.231666667e-06" ixy="0" ixz="0" iyy="0.00014860125" iyz="0" izz="0.0001499429167"/>
     </inertial>
     <visual>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
@@ -184,7 +184,7 @@
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="0.055"/>
-      <inertia ixx="1.56012e-05" ixy="0" ixz="0" iyy="1.56012e-05" iyz="0" izz="1.99733e-05"/>
+      <inertia ixx="1.560124271e-05" ixy="0" ixz="0" iyy="1.560124271e-05" iyz="0" izz="1.997331875e-05"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -221,7 +221,7 @@
     <inertial>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
       <mass value="0.035"/>
-      <inertia ixx="3.23167e-06" ixy="0" ixz="0" iyy="0.000148601" iyz="0" izz="0.000149943"/>
+      <inertia ixx="3.231666667e-06" ixy="0" ixz="0" iyy="0.00014860125" iyz="0" izz="0.0001499429167"/>
     </inertial>
     <visual>
       <origin xyz="0.1125 0 0" rpy="0 0 0"/>
@@ -237,7 +237,7 @@
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="0.055"/>
-      <inertia ixx="1.56012e-05" ixy="0" ixz="0" iyy="1.56012e-05" iyz="0" izz="1.99733e-05"/>
+      <inertia ixx="1.560124271e-05" ixy="0" ixz="0" iyy="1.560124271e-05" iyz="0" izz="1.997331875e-05"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -274,7 +274,7 @@
     <inertial>
       <origin xyz="0 0 -0.114" rpy="0 0 0"/>
       <mass value="0.04"/>
-      <inertia ixx="0.00010848" ixy="0" ixz="0" iyy="0.000161813" iyz="0" izz="0.000269333"/>
+      <inertia ixx="0.00010848" ixy="0" ixz="0" iyy="0.0001618133333" iyz="0" izz="0.0002693333333"/>
     </inertial>
     <visual>
       <origin xyz="0 0.09 -0.114" rpy="0 0 0"/>
@@ -335,7 +335,7 @@
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="0.02"/>
-      <inertia ixx="2.16667e-06" ixy="0" ixz="0" iyy="2.16667e-06" iyz="0" izz="3e-06"/>
+      <inertia ixx="2.166666667e-06" ixy="0" ixz="0" iyy="2.166666667e-06" iyz="0" izz="3e-06"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -365,33 +365,33 @@
   </link>
   <link name="gimbal_roll_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="0 1.5708 0"/>
+      <origin xyz="0 0 0" rpy="0 1.570796327 0"/>
       <mass value="0.03"/>
       <inertia ixx="4.17e-06" ixy="0" ixz="0" iyy="4.17e-06" iyz="0" izz="3.84e-06"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="0 1.5708 0"/>
+      <origin xyz="0 0 0" rpy="0 1.570796327 0"/>
       <geometry><cylinder radius="0.016" length="0.03"/></geometry>
       <material name="frame"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 1.5708 0"/>
+      <origin xyz="0 0 0" rpy="0 1.570796327 0"/>
       <geometry><cylinder radius="0.016" length="0.03"/></geometry>
     </collision>
   </link>
   <link name="gimbal_pitch_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="0.03"/>
       <inertia ixx="1.092e-05" ixy="0" ixz="0" iyy="1.092e-05" iyz="0" izz="3.84e-06"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.016" length="0.06"/></geometry>
       <material name="frame"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.016" length="0.06"/></geometry>
     </collision>
   </link>
@@ -445,7 +445,7 @@
   <joint name="arm_0_joint" type="fixed">
     <parent link="body_link"/>
     <child link="arm_0_link"/>
-    <origin xyz="0 0 0" rpy="0 0 0.785398"/>
+    <origin xyz="0 0 0" rpy="0 0 0.7853981634"/>
   </joint>
   <joint name="motor_0_joint" type="fixed">
     <parent link="arm_0_link"/>
@@ -462,7 +462,7 @@
   <joint name="arm_1_joint" type="fixed">
     <parent link="body_link"/>
     <child link="arm_1_link"/>
-    <origin xyz="0 0 0" rpy="0 0 2.35619"/>
+    <origin xyz="0 0 0" rpy="0 0 2.35619449"/>
   </joint>
   <joint name="motor_1_joint" type="fixed">
     <parent link="arm_1_link"/>
@@ -479,7 +479,7 @@
   <joint name="arm_2_joint" type="fixed">
     <parent link="body_link"/>
     <child link="arm_2_link"/>
-    <origin xyz="0 0 0" rpy="0 0 3.92699"/>
+    <origin xyz="0 0 0" rpy="0 0 3.926990817"/>
   </joint>
   <joint name="motor_2_joint" type="fixed">
     <parent link="arm_2_link"/>
@@ -496,7 +496,7 @@
   <joint name="arm_3_joint" type="fixed">
     <parent link="body_link"/>
     <child link="arm_3_link"/>
-    <origin xyz="0 0 0" rpy="0 0 5.49779"/>
+    <origin xyz="0 0 0" rpy="0 0 5.497787144"/>
   </joint>
   <joint name="motor_3_joint" type="fixed">
     <parent link="arm_3_link"/>
@@ -525,7 +525,7 @@
     <child link="gimbal_yaw_link"/>
     <origin xyz="0 0 -0.01" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-3.14159" upper="3.14159" velocity="6" effort="1"/>
+    <limit lower="-3.141592654" upper="3.141592654" velocity="6" effort="1"/>
   </joint>
   <joint name="gimbal_roll_joint" type="revolute">
     <parent link="gimbal_yaw_link"/>
@@ -539,7 +539,7 @@
     <child link="gimbal_pitch_link"/>
     <origin xyz="0 0 0" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
-    <limit lower="-0.6" upper="1.5708" velocity="6" effort="1"/>
+    <limit lower="-0.6" upper="1.570796327" velocity="6" effort="1"/>
   </joint>
   <joint name="camera_joint" type="fixed">
     <parent link="gimbal_pitch_link"/>
@@ -549,12 +549,12 @@
   <joint name="camera_color_optical_frame_joint" type="fixed">
     <parent link="camera_link"/>
     <child link="camera_color_optical_frame"/>
-    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 0 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_depth_optical_frame_joint" type="fixed">
     <parent link="camera_link"/>
     <child link="camera_depth_optical_frame"/>
-    <origin xyz="0 -0.015 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 -0.015 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="imu_joint" type="fixed">
     <parent link="body_link"/>
@@ -573,10 +573,10 @@
   </joint>
   <agsim kind="drone" type="drone_scout">
     <capabilities>fly scout</capabilities>
-    <rotor joint="rotor_0_joint" link="rotor_0" dir="-1" max_thrust="8" radius="0.127" km="0.016" xy="0.159099 0.159099"/>
-    <rotor joint="rotor_1_joint" link="rotor_1" dir="1" max_thrust="8" radius="0.127" km="0.016" xy="-0.159099 0.159099"/>
-    <rotor joint="rotor_2_joint" link="rotor_2" dir="-1" max_thrust="8" radius="0.127" km="0.016" xy="-0.159099 -0.159099"/>
-    <rotor joint="rotor_3_joint" link="rotor_3" dir="1" max_thrust="8" radius="0.127" km="0.016" xy="0.159099 -0.159099"/>
+    <rotor joint="rotor_0_joint" link="rotor_0" dir="-1" max_thrust="8" radius="0.127" km="0.016" xy="0.1590990258 0.1590990258"/>
+    <rotor joint="rotor_1_joint" link="rotor_1" dir="1" max_thrust="8" radius="0.127" km="0.016" xy="-0.1590990258 0.1590990258"/>
+    <rotor joint="rotor_2_joint" link="rotor_2" dir="-1" max_thrust="8" radius="0.127" km="0.016" xy="-0.1590990258 -0.1590990258"/>
+    <rotor joint="rotor_3_joint" link="rotor_3" dir="1" max_thrust="8" radius="0.127" km="0.016" xy="0.1590990258 -0.1590990258"/>
     <gimbal yaw_joint="gimbal_yaw_joint" roll_joint="gimbal_roll_joint" pitch_joint="gimbal_pitch_joint" default_pitch="0.0" default_yaw="0.0"/>
     <sensor name="camera" type="rgbd_camera" frame="camera_link" rate_hz="15"/>
     <sensor name="imu" type="imu" frame="imu_link" rate_hz="100"/>

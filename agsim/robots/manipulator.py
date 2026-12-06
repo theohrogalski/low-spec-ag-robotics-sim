@@ -27,6 +27,7 @@ import numpy as np
 
 from agsim.core.types import Pose
 from agsim.robots.base import Manipulator
+from agsim.robots._kernels import arm_track, chain_fk, chain_jacobian
 from agsim.robots.urdf_model import URDFModel, axis_rotation
 
 _REV, _PRI = 0, 1
@@ -73,6 +74,15 @@ class SerialArm(Manipulator):
         self.damping = float(params.get("ik_damping", 0.05))
         self.kp = float(params.get("track_gain", 8.0))      # 1/s, resolved-rate position gain
         self.null_gain = float(params.get("null_gain", 0.5))
+        self.origins = np.ascontiguousarray(self.origins, float).reshape(-1, 4, 4)
+        self.axes = np.ascontiguousarray(self.axes, float).reshape(-1, 3)
+        self.types = np.ascontiguousarray(self.types, np.int64)
+        self.T_mount = np.ascontiguousarray(self.T_mount, float)
+        self.T_tip = np.ascontiguousarray(self.T_tip, float)
+        self._frames = np.empty((self.n_joints, 4, 4))
+        self._tip = np.empty((4, 4))
+        self._J = np.empty((3, self.n_joints))
+        self._p = np.empty(3)
         self._z_axis = np.all(np.abs(self.axes - np.array([0, 0, 1.0])) < 1e-12, axis=1)
         # first-joint origin in base_link (shoulder) for reach checks
         self.shoulder_local = (self.T_mount @ self.origins[0])[:3, 3]
@@ -102,8 +112,14 @@ class SerialArm(Manipulator):
         return frames, T @ self.T_tip
 
     def fk_local(self, q) -> np.ndarray:
-        """(4,4) tip pose in robot base_link frame."""
-        return self._joint_frames(q)[1]
+        """(4,4) tip pose in robot base_link frame (numba kernel)."""
+        chain_fk(self.origins, self.axes, self.types, self.T_mount, self.T_tip,
+                 np.ascontiguousarray(q, float), self._frames, self._tip)
+        return self._tip.copy()
+
+    def fk_local_ref(self, q) -> np.ndarray:
+        """Pure-numpy reference implementation of fk_local (for verification)."""
+        return self._joint_frames(np.asarray(q, float))[1]
 
     def link_frames_local(self, q) -> list[np.ndarray]:
         """(4,4) child-link frames (after joint motion) of each movable joint, base_link frame."""
@@ -128,7 +144,13 @@ class SerialArm(Manipulator):
         return base_pose.transform_point(pts)
 
     def jacobian_local(self, q):
-        """(p_tip (3,), J (3,n)) positional Jacobian in base_link frame."""
+        """(p_tip (3,), J (3,n)) positional Jacobian in base_link frame (numba kernel)."""
+        chain_jacobian(self.origins, self.axes, self.types, self.T_mount, self.T_tip,
+                       np.ascontiguousarray(q, float), self._J, self._p)
+        return self._p.copy(), self._J.copy()
+
+    def jacobian_local_ref(self, q):
+        """Pure-numpy reference positional Jacobian."""
         frames, tip = self._joint_frames(q)
         p = tip[:3, 3]
         J = np.empty((3, self.n_joints))
@@ -207,8 +229,22 @@ class SerialArm(Manipulator):
 
     # ------------------------------------------------------------------ tracking
     def track(self, q, target_local, dt: float):
-        """One resolved-rate step toward target (base_link frame); returns (q_new, qdot)."""
-        p, J = self.jacobian_local(q)
+        """One resolved-rate step toward target (base_link frame); returns (q_new, qdot).
+
+        Cartesian velocity kp*e capped at ee_max_speed, damped least squares
+        (lambda = ik_damping), joints at a limit that would be pushed outward are
+        frozen, null-space pull toward ``home`` (n>3), then uniform scaling so
+        |qdot_i| <= joint_vmax_i, and clamping to [lower, upper]."""
+        q_out = np.empty(self.n_joints)
+        qd_out = np.empty(self.n_joints)
+        arm_track(self.origins, self.axes, self.types, self.T_mount, self.T_tip, np.ascontiguousarray(q, float),
+                  np.ascontiguousarray(target_local, float), self.joint_lower, self.joint_upper, self.joint_vmax,
+                  self.home, self.kp, self.ee_max_speed, self.damping, self.null_gain, True, float(dt), q_out, qd_out)
+        return q_out, qd_out
+
+    def track_ref(self, q, target_local, dt: float):
+        """Pure-numpy reference of track()."""
+        p, J = self.jacobian_local_ref(q)
         e = target_local - p
         v = self.kp * e
         n = float(np.linalg.norm(v))

@@ -38,7 +38,7 @@ def _f(v) -> str:
     v = float(v)
     if abs(v) < 1e-12:
         v = 0.0
-    s = f"{v:.6g}"
+    s = f"{v:.10g}"
     return s
 
 

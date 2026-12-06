@@ -467,8 +467,8 @@ class BeliefManager:
             self.mark(ids, BeliefStatus.PICKED)
             self._lost[ids] = True
         elif kind in ("task_failed", "pick_failed"):
-            for i in ids:
-                if self._status[i] != BeliefStatus.PICKED:
+            for i in ids:   # one attempt per failure episode (pick_failed + task_failed count once)
+                if self._status[i] not in (BeliefStatus.PICKED, BeliefStatus.FAILED):
                     self._status[i] = BeliefStatus.FAILED
                     self._attempts[i] += 1
             self.version += 1

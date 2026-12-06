@@ -4,7 +4,6 @@ async worker, fallback on backend failure, validator feedback loop."""
 import time
 
 import numpy as np
-import pytest
 
 from agsim.control.base import Observation, Skill, SkillStatus
 from agsim.control.brains.llm import LLMBrain
@@ -191,7 +190,7 @@ def test_async_decisions_do_not_block_and_skill_keeps_running():
     reset_world(TASKS)
     b = make({"sync": False, "decision_period": 0.5}, backend=SlowMock())
     assert not b.sync
-    t, pending_seen, t_wall = 0.0, 0, time.perf_counter()
+    t, pending_seen = 0.0, 0
     while t < 8.0 or b._future is not None:
         cmd = b.act(obs(t))
         if b._future is not None:

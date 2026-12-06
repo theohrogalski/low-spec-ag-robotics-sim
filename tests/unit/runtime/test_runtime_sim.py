@@ -138,7 +138,7 @@ def test_hot_swap_brain_and_allocator():
         assert sim.coordinator.allocator_name == name
         sim.run(5.0)
     assert sim.cfg["coordination"]["allocator"] == "hungarian"
-    assert sim.metrics()["harvested"] > 0
+    assert sim.metrics()["picks_reported"] > 0
 
 
 def test_estop_forces_stop():

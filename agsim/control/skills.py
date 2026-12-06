@@ -404,6 +404,8 @@ class GotoSkill(BaseSkill):
             self.path = plan_ground_path(self.mv, pos[:2], self.goal[:2], _half_width(spec), ho)
             if self.R > 0:
                 self.path = self._ackermann_turnaround(obs, self.path, ho)
+                if self.path.shape[0] > 2:
+                    self.path = self._lane_leadins(self.path)
             tp = TrackerParams(max_speed=self.speed, max_yaw_rate=self.wmax, min_turn_radius=self.R,
                                mode="stanley" if self.ctx["tracker"] == "stanley" else "pure_pursuit")
             if self.ctx["tracker"] == "mppi":
@@ -438,7 +440,29 @@ class GotoSkill(BaseSkill):
             xmin, xmax, ymin, ymax = mv.bounds
             hp = np.clip(hp, [xmin + 0.5, ymin + 0.5], [xmax - 0.5, ymax - 0.5])
         rest = plan_ground_path(mv, hp, self.goal[:2], _half_width(obs.spec), ho)
-        return np.vstack([path[:1], hp[None], rest[1:]])
+        return self._lane_leadins(np.vstack([path[:1], hp[None], rest[1:]]))
+
+    def _lane_leadins(self, path):
+        """Ackermann: before entering a lane at one of its ends, insert a lead-in
+        point on the lane axis R + 0.5 m outside the lane so the robot is aligned
+        with the lane when it passes between the first trees."""
+        mv = self.mv
+        out = [path[0]]
+        for k in range(1, path.shape[0]):
+            p = path[k]
+            for i in range(mv.lane_p0.shape[0]):
+                for end, other in ((mv.lane_p0[i], mv.lane_p1[i]), (mv.lane_p1[i], mv.lane_p0[i])):
+                    if np.linalg.norm(p - end) < 1e-3 and k + 1 < path.shape[0]:
+                        uo = unit(end - other)                      # outward along the lane axis
+                        prev = out[-1]
+                        if abs(float(unit(p - prev) @ uo)) < 0.95:  # not already aligned
+                            lead = end + uo * (self.R + 0.5)
+                            if mv.bounds is not None:
+                                xmin, xmax, ymin, ymax = mv.bounds
+                                lead = np.clip(lead, [xmin + 0.5, ymin + 0.5], [xmax - 0.5, ymax - 0.5])
+                            out.append(lead)
+            out.append(p)
+        return np.array(out)
 
     # ---- obstacles
     def _obstacle_dist(self, obs, v_fwd: float) -> float:

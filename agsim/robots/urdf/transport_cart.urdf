@@ -62,17 +62,17 @@
   </link>
   <link name="wheel_fl_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="4"/>
       <inertia ixx="0.031557" ixy="0" ixz="0" iyy="0.031557" iyz="0" izz="0.05445"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.09075" length="0.11628"/></geometry>
       <material name="metal"/>
     </visual>
@@ -82,23 +82,23 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
     </collision>
   </link>
   <link name="wheel_fr_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="4"/>
       <inertia ixx="0.031557" ixy="0" ixz="0" iyy="0.031557" iyz="0" izz="0.05445"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.09075" length="0.11628"/></geometry>
       <material name="metal"/>
     </visual>
@@ -108,23 +108,23 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
     </collision>
   </link>
   <link name="wheel_rl_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="4"/>
       <inertia ixx="0.031557" ixy="0" ixz="0" iyy="0.031557" iyz="0" izz="0.05445"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.09075" length="0.11628"/></geometry>
       <material name="metal"/>
     </visual>
@@ -134,23 +134,23 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
     </collision>
   </link>
   <link name="wheel_rr_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="4"/>
       <inertia ixx="0.031557" ixy="0" ixz="0" iyy="0.031557" iyz="0" izz="0.05445"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.09075" length="0.11628"/></geometry>
       <material name="metal"/>
     </visual>
@@ -160,7 +160,7 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.165" length="0.114"/></geometry>
     </collision>
   </link>
@@ -168,7 +168,7 @@
     <inertial>
       <origin xyz="0 0 0.2" rpy="0 0 0"/>
       <mass value="8"/>
-      <inertia ixx="0.346667" ixy="0" ixz="0" iyy="0.533333" iyz="0" izz="0.666667"/>
+      <inertia ixx="0.3466666667" ixy="0" ixz="0" iyy="0.5333333333" iyz="0" izz="0.6666666667"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0.2" rpy="0 0 0"/>
@@ -258,12 +258,12 @@
   <joint name="camera_color_optical_frame_joint" type="fixed">
     <parent link="camera_link"/>
     <child link="camera_color_optical_frame"/>
-    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 0 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_depth_optical_frame_joint" type="fixed">
     <parent link="camera_link"/>
     <child link="camera_depth_optical_frame"/>
-    <origin xyz="0 -0.015 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 -0.015 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="imu_joint" type="fixed">
     <parent link="chassis_link"/>
@@ -293,7 +293,7 @@
     <param name="footprint_length" value="0.99" unit="m"/>
     <param name="footprint_width" value="0.67" unit="m"/>
     <param name="body_height" value="0.8" unit="m" source="collision cylinder top above ground (excl. arm)"/>
-    <param name="collision_radius" value="0.597704" unit="m"/>
+    <param name="collision_radius" value="0.5977039401" unit="m"/>
     <param name="battery_wh" value="480" unit="Wh"/>
     <param name="payload_capacity" value="400" unit="fruit"/>
     <param name="idle_power_w" value="60" unit="W" source="computers + sensors"/>

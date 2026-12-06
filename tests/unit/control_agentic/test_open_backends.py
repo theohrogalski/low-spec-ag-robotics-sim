@@ -291,7 +291,7 @@ def test_hf_local_missing_transformers_is_clear(monkeypatch):
 
 def test_brain_with_ollama_server_down_falls_back():
     from agsim.control.brains.llm import LLMBrain
-    from tests.unit.control_agentic.test_brain_e2e import SKILLS, SPEC, TASKS, obs, reset_world, run
+    from tests.unit.control_agentic.test_brain_e2e import SKILLS, SPEC, TASKS, reset_world, run
     reset_world(TASKS)
     b = LLMBrain({"backend": "ollama", "host": f"http://127.0.0.1:{free_port()}", "probe_timeout_s": 0.2,
                   "sync": True, "decision_period": 1.0}, robot_id="h0", spec=SPEC, skills=SKILLS)

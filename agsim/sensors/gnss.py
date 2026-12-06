@@ -73,8 +73,10 @@ def ecef_to_geodetic(xyz):
     for _ in range(5):
         s = math.sin(lat)
         N = WGS84_A / math.sqrt(1.0 - WGS84_E2 * s * s)
-        h = p / max(math.cos(lat), 1e-12) - N
-        lat = math.atan2(z, p * (1.0 - WGS84_E2 * N / (N + h)))
+        c = math.cos(lat)
+        h = p / c - N if abs(c) > 0.5 else z / s - N * (1.0 - WGS84_E2)
+        # tan(lat) = z (N + h) / (p (N (1 - e2) + h))  (exact fixed-point relation)
+        lat = math.atan2(z * (N + h), p * (N * (1.0 - WGS84_E2) + h))
     return math.degrees(lat), math.degrees(lon), h
 
 

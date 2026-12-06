@@ -145,7 +145,7 @@ def _standard(b, rng, base, owner, H, Rc):
 
 
 def _planar_arm(b, rng, owner, start, d_arm, Larm, side_vec, tree_spacing, spacing, fr_len,
-                fr_r, sph_r, twig_len, both_faces=False):
+                fr_r, sph_r, twig_len, both_faces=False, n_twigs=1):
     rs = [0.045, 0.032, 0.02]
     pts = [start + d_arm * Larm * f for f in (0.0, 0.35, 0.7, 1.0)]
     segs = []
@@ -168,7 +168,7 @@ def _planar_arm(b, rng, owner, start, d_arm, Larm, side_vec, tree_spacing, spaci
         fb = b.cap(a, tip, rng.uniform(*fr_r), K_SECONDARY, owner, segs[seg], tseg, bear=0.6 * ln)
         b.sph(a + 0.55 * (tip - a) + sv * 0.04 + 0.04 * _rand_unit(rng),
               rng.uniform(*sph_r), owner)
-        _twigs(b, rng, fb, owner, 1, sv * 0.8, tmin=0.4, length=twig_len,
+        _twigs(b, rng, fb, owner, n_twigs, sv * 0.8, tmin=0.4, length=twig_len,
                sphere_r=(sph_r[0] * 0.75, sph_r[1] * 0.75), sphere_p=0.5)
         sgn = -sgn
         s += spacing * rng.uniform(0.8, 1.2)
@@ -193,7 +193,7 @@ def _fruiting_wall(b, rng, base, owner, H, tree_spacing):
     d_arm = _unit(np.array([rng.normal(0, 0.015), rng.normal(0, 0.015), 1.0]))
     _planar_arm(b, rng, owner, start, d_arm, H - 0.4, np.array([0, 0.6, 0]),
                 tree_spacing, 0.17, (0.14, 0.32), (0.006, 0.0095), (0.12, 0.17), (0.08, 0.14),
-                both_faces=True)
+                both_faces=True, n_twigs=2)
 
 
 # ------------------------------------------------------------------ orchard
@@ -358,6 +358,19 @@ def generate(cfg: dict, rng: np.random.Generator, terrain) -> Layout:
                   box_lo, box_hi, trees, lanes, bins, stations, bounds, fruit, crop)
 
 
+def _overlaps(cells, cen, r):
+    for m in range(cen.shape[0]):
+        ci = np.floor(cen[m] / 0.1).astype(int)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for (c2, r2) in cells.get((ci[0] + dx, ci[1] + dy, ci[2] + dz), ()):
+                        d = cen[m] - c2
+                        if d @ d < (0.98 * (r[m] + r2)) ** 2:
+                            return True
+    return False
+
+
 def _mean_mass(crop):
     r = crop["diam_mean"] / 2
     return crop["density"] * 4 / 3 * np.pi * r ** 3
@@ -382,10 +395,11 @@ def _fruits(cfg, rng, crop, trees, cp0, cp1, cr, cowner, bear_w, fpt, cluster_pr
         target = int(rng.integers(fpt[0], fpt[1] + 1))
         n = 0
         tries = 0
-        tp = []   # centres / radii of this tree's fruit so far (overlap rejection)
-        trr = []
-        while n < target and tries < 40 * target:
+        cells: dict = {}   # 0.1 m hash of this tree's fruit (overlap rejection)
+        fails = 0
+        while n < target and tries < 25 * target and fails < 300:
             tries += 1
+            fails += 1
             c = caps[rng.choice(caps.size, p=w)]
             t = rng.uniform(0.3, 1.0)
             site = cp0[c] + t * (cp1[c] - cp0[c])
@@ -406,12 +420,11 @@ def _fruits(cfg, rng, crop, trees, cp0, cp1, cr, cowner, bear_w, fpt, cluster_pr
             if np.any(zc - r < zg + 0.25):
                 continue
             cen = np.c_[anc[:, :2], zc]
-            if tp:
-                P = np.array(tp); RR = np.array(trr)
-                dd = np.linalg.norm(cen[:, None, :] - P[None], axis=2)
-                if np.any(dd < 0.98 * (r[:, None] + RR[None])):
-                    continue
-            tp.extend(cen.tolist()); trr.extend(r.tolist())
+            if _overlaps(cells, cen, r):
+                continue
+            fails = 0
+            for m in range(k):
+                cells.setdefault(tuple(np.floor(cen[m] / 0.1).astype(int)), []).append((cen[m], r[m]))
             cid = -1
             if k > 1:
                 cid = cl_counter; cl_counter += 1

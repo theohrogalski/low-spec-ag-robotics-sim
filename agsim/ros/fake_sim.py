@@ -201,7 +201,11 @@ class FakeSimulation:
             b = self.brains[r.id]
             if self.t + 1e-9 >= self._next_act[r.id]:
                 self._next_act[r.id] += 1.0 / b.control_hz
-                r.apply_command(b.act(self._obs(r)))
+                cmd = b.act(self._obs(r))
+                est = getattr(self.bus, "estopped", None)
+                if est is not None and est(r.id):      # same contract as agsim.core.sim
+                    cmd.stop = True
+                r.apply_command(cmd)
                 for ev in b.outbox:
                     self.env.events.append({"t": ev.t, "kind": ev.kind, "robot_id": ev.robot_id,
                                             "task_id": ev.task_id, **ev.data})

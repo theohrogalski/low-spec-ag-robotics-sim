@@ -22,6 +22,7 @@ Phase 1 — parallel team build (10 teams). Next: integration → independent bl
 - 2026-12-05 — User added: agentic brains must support open-source models (sent to agentic team); open-source VLAs (sent to learning team).
 - 2026-12-05 — All teams interrupted by API rate limit mid-work; resumed after reset. ~25k lines on disk at that point.
 - 2026-12-05 — User approved git commits: first commit caa681f on `dev` (231 files); auto-snapshot loop started.
+- 2026-12-05 ~21:30 — Second usage-limit interruption; all 10 worklogs present; state captured by auto-snapshot 3a7329d. Teams resumed from their worklogs after reset.
 - 2026-12-05 — User asked for continuity logging → this protocol (docs/worklog/README.md) sent to all teams.
 
 ## Git

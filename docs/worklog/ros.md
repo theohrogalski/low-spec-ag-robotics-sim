@@ -13,11 +13,13 @@
     agsim/ros/sim_node.py, agsim/ros/brain_node.py, agsim/ros/rviz_config.py
   - ros2_ws/src/agsim_ros (ament_python: sim_node, brain_node wrappers; launch sim/distributed/record; rviz/agsim.rviz; config/safety.yaml)
   - ros2_ws/src/agsim_safety (C++17: include/agsim_safety/safety_checker.hpp, src/safety_monitor.cpp, gtest test/test_safety_checker.cpp)
-- In progress: full colcon build of all 3 packages (first build of agsim_safety + agsim_ros) — not yet verified.
+- Build: `cd ros2_ws && colcon build --symlink-install` → 3 packages OK, 0 warnings (33 s incremental; agsim_safety first build ~4 min). Added msg Altitude (baro, sensors' AltitudeMsg).
+- gtest: `colcon test --packages-select agsim_safety` → 9/9 pass.
+- In progress: tests/unit/ros live tests (rosbus live, safety black-box, distributed).
 - Smoke test: FakeSimulation + RosBus, 5 s sim in 0.08-0.15 s wall, all topics published.
 - Real Simulation (agsim/core/sim.py) exists and already calls bus.attach/estopped/spin_once; cannot run yet:
   world team's environment "orchard" not registered.
-- Last test run: none (pytest) yet.
+- Last test run: `pytest tests/unit/ros` → 55 passed (convert roundtrip + topics)
 ## Next steps               (ordered; rewrite in place)
 1. Finish colcon build; fix errors; run colcon test (gtest) for agsim_safety.
 2. Write tests/unit/ros/: test_convert_roundtrip.py, test_topics.py, test_rosbus_live.py (subprocess rclpy subscriber,
@@ -44,3 +46,4 @@
 - runtime: already honours bus.attach(sim), bus.estopped(rid) -> cmd.stop, bus.spin_once(), task_queues. Thanks.
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T20:54:50-05:00 — interfaces built; converters, RosBus, viz, remote brain, fake sim, sim/brain nodes, launch, rviz, C++ safety written; first full colcon build running.
+- 2026-12-05T22:02:34 — colcon build all OK; gtest 9/9; convert/topic tests 55 pass; AltitudeMsg + wrist_ft regex added after oracle test flagged them.

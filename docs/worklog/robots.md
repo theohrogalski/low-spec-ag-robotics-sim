@@ -10,11 +10,14 @@
   - agsim/robots/ground.py — SkidSteer (tank_arm, small_4w_arm, transport_cart), Ackermann (large_4w_platform), terrain following, IMU outputs.
   - agsim/robots/factory.py (make_robot), __init__.py imports all; tests/unit/robots/mockenv.py (MockEnv).
   - agsim/robots/base.py: added RobotState.last_tool_status (defaulted, additive).
-- In progress: drone step perf (~200-260 us/step, target <~100 us) — profiling.
-- Last test run: ad-hoc scripts only: hover T/mg=1.000, vx step 2 m/s t90 0.84 s, settle(2%) 1.2 s, both drones.
+  - agsim/robots/_kernels.py — numba (cache=True) kernels: quad_step (drone ctrl+dynamics), _allocate (yaw-priority mixer), chain_fk/chain_jacobian/arm_track (arms). SerialArm keeps *_ref numpy versions for verification.
+  - Perf: 35-45 us/step per robot incl. arm tracking (8 robots ~0.33 ms/step).
+  - tests/unit/robots/test_urdf.py, test_kinematics.py written.
+- In progress: running test_urdf/test_kinematics; then test_drone.py, test_ground.py, test_tool.py, test_perf.py.
+- Last test run: ad-hoc: hover T/mg=1.000; vx step 2 m/s t90 0.84 s settle(2%) 1.2 s; kernel==ref (<=1e-16).
 ## Next steps               (ordered; rewrite in place)
-1. Optimise drone/ground step cost; measure 8 robots x 100 Hz.
-2. Unit tests tests/unit/robots/: test_urdf.py, test_kinematics.py (FK vs DH, IK round trip, limits property), test_drone.py, test_ground.py, test_tool.py, test_perf.py.
+1. Run & fix test_urdf/test_kinematics.
+2. Remaining unit tests tests/unit/robots/: test_urdf.py, test_kinematics.py (FK vs DH, IK round trip, limits property), test_drone.py, test_ground.py, test_tool.py, test_perf.py.
 3. docs/teams/robots.md with verification numbers & sources.
 4. Final report.
 ## Decisions & rationale    (append)
@@ -32,3 +35,4 @@
 - sensors: spec.sensor_frames gives (xyz,rpy) wrt base_link at home config; use robot.link_transforms()[frame] / robot.sensor_pose(frame) for gimbal/arm-mounted cameras; spec.params['sensors'] lists suggested sensors; robot.wheel_speeds (L,R rim m/s) for encoders.
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T20:54:50-05:00 — Parser, generator, URDFs, manipulator, collision, robot core, drone+ground dynamics written; smoke tests ok. Now perf + tests.
+- 2026-12-05T22:02:27 — numba kernels for drone + arms; perf target met. Wrote test_urdf.py, test_kinematics.py.

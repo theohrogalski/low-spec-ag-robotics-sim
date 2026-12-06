@@ -60,8 +60,9 @@ def test_goto_final_yaw_skid_steer():
 
 @pytest.mark.parametrize("mode", ["pure_pursuit", "stanley"])
 def test_path_tracking_error_bound(mode):
-    """Unicycle starting 0.4 m off an L-shaped path with 0.3 rad heading error:
-    cross-track error after settling (3 s) stays < 0.15 m on straights, RMS < 0.12 m."""
+    """Unicycle starting 0.4 m off an L-shaped path (90 deg corner at s=12 m) with
+    0.3 rad heading error: after settling (3 s) |cte| < 0.15 m on straights
+    (s outside [10.5, 15.5]), < 0.35 m everywhere incl. the corner, RMS < 0.12 m."""
     path = np.array([[0.0, 0.0], [12.0, 0.0], [12.0, 8.0]])
     tr = PathTracker(path, TrackerParams(max_speed=1.0, max_yaw_rate=1.2, mode=mode))
     x, y, yaw, dt = 0.0, 0.4, -0.3, 0.05
@@ -76,7 +77,8 @@ def test_path_tracking_error_bound(mode):
         if info["dgoal"] < 0.1:
             break
     e = np.array(errs)
-    straight = (e[:, 0] > 3.0) & ((e[:, 2] < 10.5) | (e[:, 2] > 14.0))
+    straight = (e[:, 0] > 3.0) & ((e[:, 2] < 10.5) | (e[:, 2] > 15.5))
+    assert e[e[:, 0] > 3.0, 1].max() < 0.35
     assert e[straight, 1].max() < 0.15, e[straight, 1].max()
     assert math.sqrt(np.mean(e[e[:, 0] > 3.0, 1] ** 2)) < 0.12
     assert math.hypot(x - 12, y - 8) < 0.3

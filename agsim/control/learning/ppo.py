@@ -16,6 +16,8 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 import torch
+
+from . import torch_setup  # noqa: F401  (aarch64 mkldnn fix)
 import torch.nn as nn
 
 

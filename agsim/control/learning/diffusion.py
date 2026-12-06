@@ -21,6 +21,8 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 import torch
+
+from . import torch_setup  # noqa: F401  (aarch64 mkldnn fix)
 import torch.nn as nn
 
 

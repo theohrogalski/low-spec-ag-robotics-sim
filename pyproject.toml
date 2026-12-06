@@ -14,6 +14,7 @@ fast = ["numba"]
 ml = ["torch"]
 gui = ["moderngl", "glfw", "imgui-bundle", "pillow"]
 llm = ["anthropic"]
+llm-local = ["transformers", "torch"]
 docs = ["python-pptx", "matplotlib"]
 
 [project.scripts]

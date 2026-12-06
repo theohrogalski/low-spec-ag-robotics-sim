@@ -111,7 +111,7 @@ def offline_bench(backend_cfg: dict, n: int = 20, seed: int = 0) -> dict:
     from agsim.control.llm.agent import AgentSession, ToolOutcome
     from agsim.control.llm.backends.mock import robot_policy
     from agsim.control.llm.prompts import robot_system_prompt, state_message
-    from agsim.control.llm.tools import QUERY_NAMES, build_tools, load_skills
+    from agsim.control.llm.tools import build_tools, load_skills
     from agsim.control.llm.validator import ActionValidator
     from agsim.control.llm.world import WorldView
     from agsim.core.registry import build

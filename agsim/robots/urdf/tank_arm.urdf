@@ -69,17 +69,17 @@
   </link>
   <link name="sprocket_left_front_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="2"/>
       <inertia ixx="0.015" ixy="0" ixz="0" iyy="0.015" iyz="0" izz="0.0225"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.0825" length="0.153"/></geometry>
       <material name="metal"/>
     </visual>
@@ -89,23 +89,23 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
     </collision>
   </link>
   <link name="sprocket_left_rear_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="2"/>
       <inertia ixx="0.015" ixy="0" ixz="0" iyy="0.015" iyz="0" izz="0.0225"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.0825" length="0.153"/></geometry>
       <material name="metal"/>
     </visual>
@@ -115,7 +115,7 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
     </collision>
   </link>
@@ -146,17 +146,17 @@
   </link>
   <link name="sprocket_right_front_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="2"/>
       <inertia ixx="0.015" ixy="0" ixz="0" iyy="0.015" iyz="0" izz="0.0225"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.0825" length="0.153"/></geometry>
       <material name="metal"/>
     </visual>
@@ -166,23 +166,23 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
     </collision>
   </link>
   <link name="sprocket_right_rear_link">
     <inertial>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <mass value="2"/>
       <inertia ixx="0.015" ixy="0" ixz="0" iyy="0.015" iyz="0" izz="0.0225"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
       <material name="rubber"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.0825" length="0.153"/></geometry>
       <material name="metal"/>
     </visual>
@@ -192,7 +192,7 @@
       <material name="metal"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0"/>
       <geometry><cylinder radius="0.15" length="0.15"/></geometry>
     </collision>
   </link>
@@ -200,7 +200,7 @@
     <inertial>
       <origin xyz="0 0 0.225" rpy="0 0 0"/>
       <mass value="5"/>
-      <inertia ixx="0.0925417" ixy="0" ixz="0" iyy="0.0925417" iyz="0" izz="0.0163333"/>
+      <inertia ixx="0.09254166667" ixy="0" ixz="0" iyy="0.09254166667" iyz="0" izz="0.01633333333"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0.225" rpy="0 0 0"/>
@@ -232,7 +232,7 @@
     <inertial>
       <origin xyz="0 0 0.075" rpy="0 0 0"/>
       <mass value="2"/>
-      <inertia ixx="0.00465313" ixy="0" ixz="0" iyy="0.00465313" iyz="0" izz="0.00180625"/>
+      <inertia ixx="0.004653125" ixy="0" ixz="0" iyy="0.004653125" iyz="0" izz="0.00180625"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0.075" rpy="0 0 0"/>
@@ -255,12 +255,12 @@
   </link>
   <link name="arm0_link2">
     <inertial>
-      <origin xyz="-0.17 0 0" rpy="0 1.5708 3.14159"/>
+      <origin xyz="-0.17 0 0" rpy="0 1.570796327 3.141592654"/>
       <mass value="3.4"/>
-      <inertia ixx="0.0339969" ixy="0" ixz="0" iyy="0.0339969" iyz="0" izz="0.00248721"/>
+      <inertia ixx="0.03399693646" ixy="0" ixz="0" iyy="0.03399693646" iyz="0" izz="0.00248720625"/>
     </inertial>
     <visual>
-      <origin xyz="-0.17 0 0" rpy="0 1.5708 3.14159"/>
+      <origin xyz="-0.17 0 0" rpy="0 1.570796327 3.141592654"/>
       <geometry><cylinder radius="0.03825" length="0.34"/></geometry>
       <material name="arm_white"/>
     </visual>
@@ -270,7 +270,7 @@
       <material name="arm_blue"/>
     </visual>
     <collision>
-      <origin xyz="-0.17 0 0" rpy="0 1.5708 3.14159"/>
+      <origin xyz="-0.17 0 0" rpy="0 1.570796327 3.141592654"/>
       <geometry><cylinder radius="0.03825" length="0.34"/></geometry>
     </collision>
     <collision>
@@ -280,12 +280,12 @@
   </link>
   <link name="arm0_link3">
     <inertial>
-      <origin xyz="-0.15 0 0" rpy="0 1.5708 3.14159"/>
+      <origin xyz="-0.15 0 0" rpy="0 1.570796327 3.141592654"/>
       <mass value="1.4"/>
-      <inertia ixx="0.0108652" ixy="0" ixz="0" iyy="0.0108652" iyz="0" izz="0.000730303"/>
+      <inertia ixx="0.0108651515" ixy="0" ixz="0" iyy="0.0108651515" iyz="0" izz="0.000730303"/>
     </inertial>
     <visual>
-      <origin xyz="-0.15 0 0" rpy="0 1.5708 3.14159"/>
+      <origin xyz="-0.15 0 0" rpy="0 1.570796327 3.141592654"/>
       <geometry><cylinder radius="0.0323" length="0.3"/></geometry>
       <material name="arm_white"/>
     </visual>
@@ -295,7 +295,7 @@
       <material name="arm_white"/>
     </visual>
     <collision>
-      <origin xyz="-0.15 0 0" rpy="0 1.5708 3.14159"/>
+      <origin xyz="-0.15 0 0" rpy="0 1.570796327 3.141592654"/>
       <geometry><cylinder radius="0.0323" length="0.3"/></geometry>
     </collision>
     <collision>
@@ -307,7 +307,7 @@
     <inertial>
       <origin xyz="0 0 0.055" rpy="0 0 0"/>
       <mass value="0.8"/>
-      <inertia ixx="0.000954635" ixy="0" ixz="0" iyy="0.000954635" iyz="0" izz="0.000295936"/>
+      <inertia ixx="0.0009546346667" ixy="0" ixz="0" iyy="0.0009546346667" iyz="0" izz="0.000295936"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0.055" rpy="0 0 0"/>
@@ -357,7 +357,7 @@
     <inertial>
       <origin xyz="0 0 0.045" rpy="0 0 0"/>
       <mass value="0.35"/>
-      <inertia ixx="0.000293147" ixy="0" ixz="0" iyy="0.000293147" iyz="0" izz="0.000113794"/>
+      <inertia ixx="0.000293146875" ixy="0" ixz="0" iyy="0.000293146875" iyz="0" izz="0.00011379375"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0.045" rpy="0 0 0"/>
@@ -555,42 +555,42 @@
     <child link="arm0_link1"/>
     <origin xyz="0 0 0" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-3.14159" upper="3.14159" velocity="3.14159" effort="56"/>
+    <limit lower="-3.141592654" upper="3.141592654" velocity="3.141592654" effort="56"/>
   </joint>
   <joint name="arm0_joint2" type="revolute">
     <parent link="arm0_link1"/>
     <child link="arm0_link2"/>
-    <origin xyz="0 0 0.15" rpy="1.5708 0 0"/>
+    <origin xyz="0 0 0.15" rpy="1.570796327 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-3.14159" upper="0" velocity="3.14159" effort="56"/>
+    <limit lower="-3.141592654" upper="0" velocity="3.141592654" effort="56"/>
   </joint>
   <joint name="arm0_joint3" type="revolute">
     <parent link="arm0_link2"/>
     <child link="arm0_link3"/>
     <origin xyz="-0.34 0 0" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-2.8" upper="2.8" velocity="3.14159" effort="28"/>
+    <limit lower="-2.8" upper="2.8" velocity="3.141592654" effort="28"/>
   </joint>
   <joint name="arm0_joint4" type="revolute">
     <parent link="arm0_link3"/>
     <child link="arm0_link4"/>
     <origin xyz="-0.3 0 0" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-6.28319" upper="6.28319" velocity="3.14159" effort="12"/>
+    <limit lower="-6.283185307" upper="6.283185307" velocity="3.141592654" effort="12"/>
   </joint>
   <joint name="arm0_joint5" type="revolute">
     <parent link="arm0_link4"/>
     <child link="arm0_link5"/>
-    <origin xyz="0 0 0.11" rpy="1.5708 0 0"/>
+    <origin xyz="0 0 0.11" rpy="1.570796327 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-6.28319" upper="6.28319" velocity="3.14159" effort="12"/>
+    <limit lower="-6.283185307" upper="6.283185307" velocity="3.141592654" effort="12"/>
   </joint>
   <joint name="arm0_joint6" type="revolute">
     <parent link="arm0_link5"/>
     <child link="arm0_link6"/>
-    <origin xyz="0 0 0.09" rpy="-1.5708 0 0"/>
+    <origin xyz="0 0 0.09" rpy="-1.570796327 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-6.28319" upper="6.28319" velocity="3.14159" effort="12"/>
+    <limit lower="-6.283185307" upper="6.283185307" velocity="3.141592654" effort="12"/>
   </joint>
   <joint name="arm0_tool0_joint" type="fixed">
     <parent link="arm0_link6"/>
@@ -610,17 +610,17 @@
   <joint name="arm0_wrist_camera_joint" type="fixed">
     <parent link="arm0_tool0"/>
     <child link="arm0_wrist_camera_link"/>
-    <origin xyz="0 -0.06 0.03" rpy="0 -1.5708 1.5708"/>
+    <origin xyz="0 -0.06 0.03" rpy="0 -1.570796327 1.570796327"/>
   </joint>
   <joint name="arm0_wrist_camera_color_optical_frame_joint" type="fixed">
     <parent link="arm0_wrist_camera_link"/>
     <child link="arm0_wrist_camera_color_optical_frame"/>
-    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 0 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="arm0_wrist_camera_depth_optical_frame_joint" type="fixed">
     <parent link="arm0_wrist_camera_link"/>
     <child link="arm0_wrist_camera_depth_optical_frame"/>
-    <origin xyz="0 -0.015 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 -0.015 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="bin_joint" type="fixed">
     <parent link="hull_link"/>
@@ -635,42 +635,42 @@
   <joint name="camera_color_optical_frame_joint" type="fixed">
     <parent link="camera_link"/>
     <child link="camera_color_optical_frame"/>
-    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 0 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_depth_optical_frame_joint" type="fixed">
     <parent link="camera_link"/>
     <child link="camera_depth_optical_frame"/>
-    <origin xyz="0 -0.015 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 -0.015 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_left_joint" type="fixed">
     <parent link="hull_link"/>
     <child link="camera_left_link"/>
-    <origin xyz="0 0.22 0.5" rpy="0 0 1.5708"/>
+    <origin xyz="0 0.22 0.5" rpy="0 0 1.570796327"/>
   </joint>
   <joint name="camera_left_color_optical_frame_joint" type="fixed">
     <parent link="camera_left_link"/>
     <child link="camera_left_color_optical_frame"/>
-    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 0 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_left_depth_optical_frame_joint" type="fixed">
     <parent link="camera_left_link"/>
     <child link="camera_left_depth_optical_frame"/>
-    <origin xyz="0 -0.015 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 -0.015 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_right_joint" type="fixed">
     <parent link="hull_link"/>
     <child link="camera_right_link"/>
-    <origin xyz="0 -0.22 0.5" rpy="0 0 -1.5708"/>
+    <origin xyz="0 -0.22 0.5" rpy="0 0 -1.570796327"/>
   </joint>
   <joint name="camera_right_color_optical_frame_joint" type="fixed">
     <parent link="camera_right_link"/>
     <child link="camera_right_color_optical_frame"/>
-    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 0 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="camera_right_depth_optical_frame_joint" type="fixed">
     <parent link="camera_right_link"/>
     <child link="camera_right_depth_optical_frame"/>
-    <origin xyz="0 -0.015 0" rpy="-1.5708 0 -1.5708"/>
+    <origin xyz="0 -0.015 0" rpy="-1.570796327 0 -1.570796327"/>
   </joint>
   <joint name="imu_joint" type="fixed">
     <parent link="hull_link"/>
@@ -710,7 +710,7 @@
     <param name="footprint_length" value="1.2" unit="m"/>
     <param name="footprint_width" value="0.73" unit="m"/>
     <param name="body_height" value="1" unit="m" source="collision cylinder top above ground (excl. arm)"/>
-    <param name="collision_radius" value="0.7023" unit="m"/>
+    <param name="collision_radius" value="0.7022997935" unit="m"/>
     <param name="battery_wh" value="1500" unit="Wh"/>
     <param name="payload_capacity" value="40" unit="fruit"/>
     <param name="idle_power_w" value="100" unit="W" source="computers + sensors"/>

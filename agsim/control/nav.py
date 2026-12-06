@@ -508,7 +508,6 @@ class PathTracker:
         if p.mode == "stanley":
             # Stanley (Thrun et al. 2006) evaluated at a virtual front axle 0.5 m ahead
             fx, fy = x + 0.5 * c, y + 0.5 * si
-            sf, _ = self.project(np.array([fx, fy]), window=3.0) if False else (s, 0.0)
             pf = self.point_at(s + 0.5)
             tg = self.tangent_at(s + 0.5)
             cte_f = float(tg[0] * (fy - pf[1]) - tg[1] * (fx - pf[0]))

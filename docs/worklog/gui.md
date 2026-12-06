@@ -7,7 +7,8 @@
   renderer.py (Renderer: chunked culling + LOD, instancing, shadow map on high, post upscale),
   frame_builder.py (snapshot -> FrameScene incl. overlays), camera.py (orbit/follow/map/fpv smooth),
   demo.py (DemoScene: Simulation look-alike with orchard, 8 robots, sensors on LocalBus).
-- In progress: perf tuning on llvmpipe (noise texture replacing ALU noise just added; measuring).
+- Also done: imgui_backend.py (moderngl ImGui renderer + GlfwPlatform), renderer direct-to-screen mode, noise texture.
+- In progress: app.py (App, SimRunner thread, headless screenshot), theme.py, dashboard.py.
 - Not started: imgui moderngl backend + glfw input, theme/dashboard, app.py main, scripts/run_gui.py,
   scripts/bench_gui.py, tests/unit/gui, docs/teams/gui.md, screenshots.
 - Last test run: scratch render script (scratchpad t1.py) — renders OK; medium ~6-11 FPS under load 9 (before noise texture).
@@ -27,3 +28,4 @@
 - (planned) snapshot robots[i]['path'] optional list of 3D points for planned path overlay.
 ## Journal                  (append, newest last, timestamped)
 - 2026-12-05T20:54:50-05:00 — log created; renderer + demo working headless, tuning perf.
+- 2026-12-05T22:01:45-05:00 — imgui backend written; real Simulation verified importable (agsim.core.sim.Simulation(cfg_path)), but build ~47 s and ~0.4 s/step under load 9 -> GUI must run sim in a background thread. Perf: llvmpipe full-screen flush ~16-20 ms under load (load avg ~9 from other teams), so FPS numbers are load-dependent.
