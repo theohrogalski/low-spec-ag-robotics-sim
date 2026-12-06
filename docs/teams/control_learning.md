@@ -9,8 +9,8 @@ which makes a small `nn.Linear` about 100× faster (530 µs → 5 µs).
 
 | brain | what learns | what stays classical | checkpoint |
 |---|---|---|---|
-| `rl` | PPO actor (MLP 27-64-64-5, tanh) drives ee motion, grasp and pull force in pick_fruit phases servo/grasp/detach | navigation, scanning, tasks, unload (SkillBrain + `decider`, default fsm) | `models/ppo_pick.pt` (12,299 params, 56 kB) |
-| `diffusion` | Diffusion Policy (DDPM-trained, 10-step DDIM, 8-step chunks, 4 executed) imitating the scripted expert in the same phases | same | `models/diffusion_pick.pt` (174,696 params, 714 kB) |
+| `rl` | PPO actor (MLP 27-64-64-5, tanh). Default: the detachment pull (direction + force ramp) in pick_fruit's `detach` phase. `rl_phases: [servo, grasp, detach]` gives the whole pick | navigation, scanning, tasks, unload, plus by default approach and grasp (SkillBrain + `decider`, default fsm) | `models/ppo_pick.pt` (12,299 params, 56 kB) |
+| `diffusion` | Diffusion Policy (DDPM-trained, 10-step DDIM, 8-step chunks, 4 executed) imitating the scripted expert, with the same phase options | same | `models/diffusion_pick.pt` (174,696 params, 714 kB) |
 | `vla` | TinyVLA: 64×64 image patches + instruction words + proprio → transformer → skill/side/target point (skill mode) or ee7 action chunk (ee mode); or an **open-source VLA** through an adapter | skill mode: the chosen skill runs on the classical executive | `models/vla_tiny.pt` (166,284 params, 687 kB) |
 
 All three are hot-swappable like any brain (`sim.set_brain(rid, "rl")`). Learned pick controllers also
@@ -32,11 +32,22 @@ actions to a `Command`. `LearnedPickBrain` overrides only the ee target and tool
 `pick_fruit` (also inside `pick_visible`). The skill's base twist and its detection-based
 success/failure monitoring stay.
 
-Two integration fixes were made on 2026-12-06, found by the closed-loop harness test:
-1. `close` is sent only when the ee is within 4.5 cm of the fruit. This is PickEnv's semantics; the real
-   robot behaves the same way, but robots that close at once would grab air.
-2. During the skill's `servo` phase the tool stays open. Otherwise grasp and detach happen without the
-   skill seeing them, and it reports `knocked_off`.
+Integration findings (2026-12-06), from the closed-loop harness test and the real `Simulation`:
+1. **Sim-to-sim gap in approach and grasp.** PickEnv gives the policy the exact fruit position. In the
+   simulator the pick skill's tracked fruit position is off by several cm (sensing plus localisation);
+   even the classical grasp closes on air at 3.7 cm tracker distance and relies on its slow along-axis
+   servo. With the full learned pick (`rl_phases: [servo, grasp, detach]`) the policies stall about 8 cm
+   out or hand over to grasp too early, and the skill retreats (`blocked` / `missed`). The **default is
+   therefore `rl_phases: [detach]`**: the learned policy does the pull (its advantage in PickEnv: higher
+   success and fewer knock-offs than a fixed pull), and approach and grasp stay classical. Both variants
+   are in `docs/results/brains_comparison.md` (`rl` vs `rl_full`).
+2. The policy's `close` is passed on only within `close_dist` (0.07 m: apple radius plus the robot's
+   `grasp_margin`). A `close` during the skill's `servo` hands the skill over to its `grasp` phase, so its
+   bookkeeping (holding → detach → stow, miss → retreat) sees the grasp. Without this, grasp and detach
+   happened unseen and the skill reported `knocked_off`.
+3. **Release veto:** a learned `open` while a fruit is held in grasp/detach is replaced by the classical
+   command (`n_release_vetoes`). In the real sim, PPO once let go of an attached fruit
+   (`released_on_tree`), which the skill had counted as a pick.
 
 ## 2. Training results (CPU, 2 threads)
 
@@ -70,7 +81,7 @@ instruction comes from the fleet entry `instruction:`, the brain's `instruction:
 `instruction:`.
 
 ## 4. Verification
-Command: `pytest -q tests/unit/control_learning` gives **68 passed in about 12 s**. Every file is under 10 s.
+Command: `pytest -q tests/unit/control_learning` gives **61 passed in about 12 s**. Every file is under 10 s.
 
 | file | oracle / property |
 |---|---|
@@ -79,7 +90,7 @@ Command: `pytest -q tests/unit/control_learning` gives **68 passed in about 12 s
 | `test_diffusion.py` | noise schedule properties (strictly decreasing ᾱ, ᾱ_T < 0.05, betas in (0,1), ᾱ = Πα) for linear and cosine with T ∈ {10, 50, 1000}. This found and fixed linear betas > 1 at small T. Forward noising mean and variance vs theory (n=200k). Two-mode overfit and DDIM determinism. Chunk indices and recorder npz format. Shipped checkpoint: held-out MSE < 0.06 and < ½ variance; closed loop > 75% and within 20 points of the expert |
 | `test_vla.py` | word tokenizer (vocab, OOV hash determinism); **action tokenization round trip within half a bin**; renderer labels; tiny-dataset overfit (skill and side acc 1.0); **language conditioning** (ablation and left/right swap, target point moves); latency < 5 ms |
 | `test_vla_adapters.py` | normalizer round trips (all conventions, q99); mapping round trip and gripper semantics; temporal ensembler vs a hand oracle; receding and ensemble executor; json_numpy and msgpack codecs; **fake OpenVLA HTTP server** (payload and action mapping, reply variants, failure); **fake openpi websocket server** (RFC 6455 handshake, metadata, msgpack frames); unreachable raises `AdapterUnavailable`; **fake LeRobot policy** (obs dict, mapping); lerobot missing is handled gracefully |
-| `test_learned_brains.py` | registry; rl/diffusion/vla **construct without a checkpoint** (warning, `loaded=False`, act runs); **rl and diffusion harvest closed loop** on the classical test harness with the shipped checkpoints (learned override active, fruit reach the payload); `override: false` is pure classical; VLA ee mode with an unreachable OpenVLA falls back to builtin, and `fallback: hold` holds; VLA skill mode without an instruction runs the tasks; hybrid decider hot swap |
+| `test_learned_brains.py` | registry; rl/diffusion/vla **construct without a checkpoint** (warning, `loaded=False`, act runs); **rl and diffusion harvest closed loop** (pull-only and full-pick modes) on the classical test harness with the shipped checkpoints (learned override active, fruit reach the payload); `override: false` is pure classical; VLA ee mode with an unreachable OpenVLA falls back to builtin, and `fallback: hold` holds; VLA skill mode without an instruction runs the tasks; hybrid decider hot swap |
 
 ## 5. Known limitations
 * PickEnv is a reduced model. Sim-to-sim transfer to the full orchard is verified on the classical harness

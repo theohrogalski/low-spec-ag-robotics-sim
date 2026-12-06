@@ -104,18 +104,22 @@ vec3 shade(vec3 albedo, vec3 n, vec3 v, float sh, float ao, float spec, float sh
 }
 
 vec3 fog_color(vec3 vdir) {
-    float s = pow(max(dot(vdir, u_sun_dir), 0.0), 6.0);
+    float s = max(dot(vdir, u_sun_dir), 0.0);
+    s *= s; s = s * s * s;                             // ^6
     return mix(u_sky_horizon, u_sun_col * 0.55 + u_sky_horizon * 0.5, s * 0.6);
 }
 vec3 apply_fog(vec3 col, vec3 wp) {
     vec3 d = wp - u_cam_pos;
     float dist = length(d);
-    float f = 1.0 - exp(-pow(dist * u_fog_density, 1.5));
+    float x = dist * u_fog_density;
+    float f = 1.0 - exp(-x * sqrt(x));                 // exp(-x^1.5) without pow()
     return mix(col, fog_color(d / max(dist, 1e-4)), clamp(f, 0.0, 1.0));
 }
 vec3 tonemap(vec3 c) {
     c *= u_exposure;
     c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
-    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+    // gamma 1/2.2 ~= sqrt(c) * (1 + 0.0455 ln c) near mid-grey; sqrt alone is ~3x cheaper
+    // than pow() on llvmpipe and the exposure is tuned for it
+    return sqrt(clamp(c, 0.0, 1.0));
 }
 vec3 finalize(vec3 col, vec3 wp) { return tonemap(apply_fog(col, wp)); }

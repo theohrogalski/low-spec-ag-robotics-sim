@@ -96,3 +96,18 @@ def test_real_robots_if_available():
             assert np.allclose(cfgs["camera"]["mount_xyz"], r.spec.sensor_frames["camera_link"][0])
         s = build_sensors_for(r, None, RNGHub(1), raycaster="numpy")
         assert "imu" in s and "gnss" in s
+
+
+def test_armed_robots_get_pick_detectors():
+    """Regression B5 (2026-12-06): the only detector looked forward, so at pick time
+    (arm working sideways into the canopy) the fruit was never in view and the visual
+    servo ran blind. Armed ground robots get side detectors; drone pickers a wrist one."""
+    from agsim.sensors.factory import default_sensor_cfgs
+    g = default_sensor_cfgs("small_4w", n_arms=1)
+    for side, sgn in (("left", 1), ("right", -1)):
+        c = g[f"detector_{side}"]
+        assert c["type"] == "fruit_detector" and c["topic"] == f"camera_{side}/detections"
+        assert abs(c["mount_rpy"][2] - sgn * np.pi / 2) < 1e-9
+    assert "detector_left" not in default_sensor_cfgs("small_4w", n_arms=0)
+    d = default_sensor_cfgs("drone", n_arms=1)
+    assert d["detector_wrist"]["parent_link"].endswith("wrist_camera_link")

@@ -117,7 +117,8 @@ void main() {
     ao *= 0.6 + 0.4 * smoothstep(0.15, 0.7, leaf);
     float sh = shadow_at(wp, n);
     vec3 col = shade(alb, n, v, sh, ao, 0.05, 16.0, 0.45);
-    float back = pow(max(dot(-v, u_sun_dir), 0.0), 3.0);
+    float back = max(dot(-v, u_sun_dir), 0.0);
+    back = back * back * back;
     col += alb * u_sun_col * back * 0.8 * vec3(1.0, 1.15, 0.55) * (0.4 + 0.6 * sh);
     f_color = vec4(finalize(col, wp), 1.0);
 #endif

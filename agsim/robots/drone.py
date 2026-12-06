@@ -158,6 +158,7 @@ class Multirotor(URDFRobot):
             self.v_int[:] = 0.0
             self.f[:] = 0.0
         p_old = self.p.copy()
+        v_old = self.v.copy()
         out = self._out
         quad_step(self.p, self.v, self.R, self.w, self.f, self.v_int, self._yaw_st, self.J, self.Jinv,
                   self.mixer, self.alloc, self.rotor_fmax, self._prm, vref, rref, use_ll, ll, wind, m, dt,
@@ -189,9 +190,13 @@ class Multirotor(URDFRobot):
             self.p[:] = p_old
             self.v[:] = 0.0
             self.v_int[:] = 0.0
-            out[1:4] = 0.0
+            # the stop is an impulse the IMU must feel: a = (0 - v_old)/dt. (Reporting a
+            # steady hover here made the EKF keep integrating the pre-impact velocity,
+            # reject every RTK fix (chi^2 gate) and drift ~0.15 m/s until a forced reset.)
+            a = -v_old / dt
+            out[1:4] = a
             out[7:10] = 0.0
-            out[4:7] = self.R[2, :] * G
+            out[4:7] = self.R.T @ (a + np.array([0.0, 0.0, G]))
         # outputs
         R = self.R
         r, pch, y = _rpy(R)

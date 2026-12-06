@@ -1,5 +1,7 @@
 // Final pass: upscale internal render target to the window, optional FXAA
-// (simplified FXAA 3.11 console-style), gentle vignette.
+// (simplified FXAA 3.11 console-style), gentle vignette, and composite of the
+// cached dashboard texture (premultiplied alpha, 1:1 texels) — the UI is
+// re-rasterised only when it changes, saving its large blended panel fill.
 #ifdef VERTEX_SHADER
 in vec2 in_pos;
 out vec2 v_uv;
@@ -7,6 +9,8 @@ void main() { v_uv = in_pos * 0.5 + 0.5; gl_Position = vec4(in_pos, 0.0, 1.0); }
 #endif
 #ifdef FRAGMENT_SHADER
 uniform sampler2D u_tex;
+uniform sampler2D u_ui;
+uniform float u_has_ui;
 uniform float u_vignette;
 in vec2 v_uv;
 out vec4 f_color;
@@ -37,6 +41,10 @@ void main() {
 #endif
     vec2 q = v_uv - 0.5;
     col *= 1.0 - u_vignette * dot(q, q) * 1.6;
+    if (u_has_ui > 0.5) {
+        vec4 ui = texelFetch(u_ui, ivec2(gl_FragCoord.xy), 0);
+        col = ui.rgb + col * (1.0 - ui.a);
+    }
     f_color = vec4(col, 1.0);
 }
 #endif

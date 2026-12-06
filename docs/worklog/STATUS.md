@@ -42,6 +42,7 @@ After 3rd usage-limit stop, the 10 team agents are retired. Three consolidated a
 - **A core-integration**: world, robots, sensors, runtime, control_classical, perf. Finish robots docs; outstanding contract wiring; HARVEST DEBUG (small_test harvests 0); PERF to ≥10× RT on orchard_default. Log: docs/worklog/agent_core.md
 - **B ml-agents**: control_learning (finish tests/docs/checkpoints) + control_agentic; integrate rl/diffusion/vla/llm/hybrid brains into real sim once A gets harvesting. Log: docs/worklog/agent_ml.md
 - **C interfaces**: ros (live tests, real sim, pose_est fix, docs) + gui (dashboard/app/real sim/bench/screenshots/docs). Log: docs/worklog/agent_interfaces.md
+- Agent B (ml-agents) — DONE 2026-12-06 (reviewed). PPO/diffusion/TinyVLA checkpoints (56/714/687 kB); 365 tests; LLM+VLA deciders for hybrid; backend availability probe with mock fallback; mixed_brains.yaml; brains comparison (smoke-level, pre-A-fix) in docs/results/brains_comparison.md. Fixed openpi handshake hang (cause of intermittent pytest hangs). Requests forwarded to A: belief duplicates (4,800 new fruit on one tree side), many pick_fruit 'unreachable' mid-navigation, picker drone rarely harvests, cameras render_images off by default. Re-run comparison after A: `python scripts/compare_brains.py --duration 300 --seeds 5`.
 
 ## Phase 2 (integration) plan
 1. Wait for world + robots to finish (they change the pick path).

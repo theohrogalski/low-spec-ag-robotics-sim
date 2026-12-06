@@ -106,6 +106,10 @@ class Dashboard:
         self.msg_t = 0.0
         self._brain_types = None
         self._allocators = None
+        self._cam_view_rid = None         # robot whose camera renders for the sensors tab
+        self.ev_filter = ""
+        self.ev_hide_tasks = False
+        self._sensors_seen_t = 1e9
 
     # ------------------------------------------------------------ helpers
     def brain_types(self):
@@ -156,6 +160,10 @@ class Dashboard:
     def draw(self, snap, dt):
         app = self.app
         self.frame_ms.append(dt * 1000.0)
+        self._sensors_seen_t += dt
+        if self._cam_view_rid is not None and self._sensors_seen_t > 1.0:   # tab hidden: stop rendering
+            app.runner.camera_view(self._cam_view_rid, False)
+            self._cam_view_rid = None
         self.record(snap)
         io = imgui.get_io()
         W, H = io.display_size.x, io.display_size.y
@@ -256,6 +264,12 @@ class Dashboard:
             run.step_once(max(1, int(round(0.1 / run.dt))))
         if imgui.is_item_hovered():
             imgui.set_tooltip("Step 0.1 s")
+        imgui.same_line()
+        if imgui.button(fa.ICON_FA_ARROW_ROTATE_LEFT + "##rst", V2(34, 0)):
+            app.reset(self.seed)
+            self.toast(f"reset (seed {self.seed})")
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Reset the simulation  (R)")
         imgui.same_line()
         imgui.set_next_item_width(110)
         idx = int(np.argmin([abs(math.log(s / run.speed)) for s in SPEEDS]))
@@ -527,12 +541,25 @@ class Dashboard:
         colors = {"fruit_picked": theme.OK, "fruit_detached": theme.OK, "fruit_dropped": (0.9, 0.6, 0.3, 1),
                   "fruit_damaged": theme.DANGER, "collision": theme.DANGER, "brain_swapped": theme.ACCENT,
                   "allocator_swapped": theme.ACCENT, "unloaded": theme.ACCENT2}
+        imgui.set_next_item_width(170)
+        _, self.ev_filter = imgui.input_text_with_hint("##evf", "filter (type / robot)", self.ev_filter)
+        imgui.same_line()
+        _, self.ev_hide_tasks = imgui.checkbox("hide task events", self.ev_hide_tasks)
+        flt = self.ev_filter.strip().lower()
         imgui.begin_child("evs", V2(0, 0))
         mono = theme.FONTS.get("mono")
         if mono is not None:
             imgui.push_font(mono, 0.0)
-        for e in reversed(ev[-200:]):
+        shown = 0
+        for e in reversed(ev):
+            if shown >= 200:
+                break
             typ = str(e.get("type", "?"))
+            if self.ev_hide_tasks and "task" in typ:
+                continue
+            if flt and flt not in typ.lower() and flt not in str(e.get("robot_id", "")).lower():
+                continue
+            shown += 1
             c = colors.get(typ, theme.MUTED if "task" in typ else theme.TEXT)
             imgui.text_disabled(f"{float(e.get('t', 0)):8.2f}")
             imgui.same_line()
@@ -617,10 +644,23 @@ class Dashboard:
         bus = app.bus
         if robot is None or bus is None:
             return
+        # cameras only render pixels while somebody looks at them (see simrunner.set_camera_view)
+        self._sensors_seen_t = 0.0
+        if self._cam_view_rid != rid:
+            if self._cam_view_rid is not None:
+                app.runner.camera_view(self._cam_view_rid, False)
+            app.runner.camera_view(rid, True)
+            self._cam_view_rid = rid
         msgs = {}
+        det_w = None
         for name, s in getattr(robot, "sensors", {}).items():
             topic = f"/{rid}/{getattr(s, 'topic_suffix', name)}"
             msgs[name] = (topic, bus.latest(topic))
+            dts = getattr(s, "depth_topic_suffix", None)
+            if dts:
+                msgs[name + ":depth"] = (f"/{rid}/{dts}", bus.latest(f"/{rid}/{dts}"))
+            if det_w is None and isinstance(msgs[name][1], DetectionsMsg) and hasattr(s, "cam"):
+                det_w = float(s.cam.width)
         dets = next((m for _, m in msgs.values() if isinstance(m, DetectionsMsg)), None)
         avail_w = imgui.get_content_region_avail().x
         any_img = False
@@ -637,7 +677,7 @@ class Dashboard:
                 imgui.image(ref, V2(dw, dh))
                 if dets is not None:
                     dl = imgui.get_window_draw_list()
-                    s = dw / w
+                    s = dw / (det_w or w)                     # bboxes are in detector pixels
                     for d in dets.detections[:200]:
                         u0, v0, u1, v1 = d.bbox
                         c = theme.OK if d.fruit_id >= 0 else theme.DANGER

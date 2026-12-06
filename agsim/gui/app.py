@@ -117,6 +117,12 @@ class App:
         self.imgui_renderer = ImGuiModernGL(ctx)
         self.dashboard = Dashboard(self)
         self.platform = None
+        self.ui_cache = True              # composite a cached dashboard texture (see _ui_cached)
+        self.ui_period = 0.1              # s between dashboard re-rasterisations when idle
+        self._ui_fbo = None
+        self._ui_events = -2
+        self._ui_dirty_t = 1e9
+        self.ui_redraws = 0
         self._drag = None
         self._press = None
         if window is not None:
@@ -290,9 +296,7 @@ class App:
         fr.focus = self.cam_state.target
         t2 = time.perf_counter()
         prof["build frame"] = (t2 - t1) * 1000
-        self.renderer.render(fr, self.cam_state, (w, h), self.target)
-        t3 = time.perf_counter()
-        prof["render (submit)"] = (t3 - t2) * 1000
+        ui_tex, dd, bg_addr = None, None, None
         if self.ui:
             io = imgui.get_io()
             if self.platform is not None:
@@ -302,17 +306,58 @@ class App:
                 io.delta_time = max(dt, 1e-4)
             imgui.new_frame()
             self.dashboard.draw(snap, dt)
+            bg_list = imgui.get_background_draw_list()     # only valid inside the frame
             imgui.render()
+            dd = imgui.get_draw_data()
+            if self.ui_cache and self.renderer.can_composite_ui(self.target):
+                bg_addr = bg_list.vtx_buffer.data_address()
+                ui_tex = self._ui_cached(dd, bg_addr, (w, h), dt)
+        t3 = time.perf_counter()
+        prof["ui"] = (t3 - t2) * 1000
+        self.renderer.render(fr, self.cam_state, (w, h), self.target, ui_tex=ui_tex)
+        t4 = time.perf_counter()
+        prof["render (submit)"] = (t4 - t3) * 1000
+        if dd is not None:
             if self.target is not None:
                 self.target.use()
-            self.imgui_renderer.render(imgui.get_draw_data(), (w, h))
-        t4 = time.perf_counter()
-        prof["ui"] = (t4 - t3) * 1000
+            if ui_tex is None:
+                self.imgui_renderer.render(dd, (w, h))
+            else:                                    # 3D-anchored labels: live, every frame
+                self.imgui_renderer.render(dd, (w, h),
+                                           include=lambda cl: cl.vtx_buffer.data_address() == bg_addr)
+        prof["ui"] += (time.perf_counter() - t4) * 1000
         self.prof = prof
         if self.recording:
             from PIL import Image
             self._rec_n += 1
             Image.fromarray(self.read_frame()).save(os.path.join(self._rec_dir, f"frame_{self._rec_n:05d}.png"))
+
+    def _ui_cached(self, dd, bg_addr, size, dt):
+        """Dashboard (all draw lists but the 3D labels) rasterised into a premultiplied texture,
+        re-drawn only when dirty: every ``ui_period`` s, on input over the UI, on resize. Its big
+        blended panels cost ~5 ms/frame of llvmpipe fill at 1280x720 (4 threads); the cached
+        texture is composited for ~free inside the post pass."""
+        import moderngl as mgl
+        if self._ui_fbo is None or self._ui_fbo[0].size != tuple(size):
+            if self._ui_fbo is not None:
+                for o in self._ui_fbo:
+                    o.release()
+            tex = self.ctx.texture(tuple(size), 4)
+            tex.filter = (mgl.NEAREST, mgl.NEAREST)
+            self._ui_fbo = (tex, self.ctx.framebuffer([tex]))
+            self._ui_dirty_t = 1e9
+        self._ui_dirty_t += dt
+        ev = self.platform.n_events if self.platform is not None else -1
+        dirty = ev != self._ui_events or self._ui_dirty_t >= self.ui_period
+        if dirty:
+            self._ui_events = ev
+            self._ui_dirty_t = 0.0
+            tex, fbo = self._ui_fbo
+            fbo.use()
+            fbo.clear(0.0, 0.0, 0.0, 0.0)
+            self.imgui_renderer.render(dd, size, include=lambda cl: cl.vtx_buffer.data_address() != bg_addr)
+            self.ui_redraws += 1
+        return self._ui_fbo[0]
 
     def close(self):
         self.runner.stop()
@@ -362,6 +407,7 @@ def run_headless(sim, out: str, frames=30, size=(1280, 720), quality="medium", u
                  camera=None, select=-1, dt=1 / 30, setup=None, prewarm=0.0) -> str:
     ctx, fbo = headless_context(*size)
     app = App(sim, ctx, size, quality, window=None, ui=ui, threaded=False, target=fbo)
+    app.ui_period = 0.0                       # screenshots: dashboard always up to date
     if prewarm > 0:
         app.prewarm(prewarm)
     if select >= 0:

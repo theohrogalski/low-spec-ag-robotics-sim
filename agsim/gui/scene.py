@@ -38,6 +38,7 @@ class StaticScene:
     rows: list = field(default_factory=list)       # (x0,y0,x1,y1)
     row_width: float = 1.1
     field_rect: tuple = (-10.0, -10.0, 10.0, 10.0)
+    sphere_owner: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int32))  # tree id (-1 none)
     tree_pos: np.ndarray = field(default_factory=lambda: _z(0))
     tree_canopy: np.ndarray = field(default_factory=lambda: _z(0, 0))
     tree_height: np.ndarray = field(default_factory=lambda: _z(0, 0))
@@ -79,6 +80,46 @@ def _lane_tuple(l):
     return (float(p0[0]), float(p0[1]), float(p1[0]), float(p1[1]), float(l.get("width", 2.0)))
 
 
+def foliage_clusters(center: np.ndarray, radius: np.ndarray, density: np.ndarray, owner: np.ndarray,
+                     per: int = 6, max_k: int = 8, shrink: float = 0.82, seed: int = 11) -> np.ndarray:
+    """Distance LOD for canopies: k-means each tree's foliage spheres (``owner`` = tree id) into
+    ~n/``per`` clusters and return impostor rows (x, y, z, r, density, seed). A cluster's radius is
+    the bounding radius of its members times ``shrink`` (bounding spheres over-estimate the leafy
+    volume). Spheres without an owner are grouped in 4 m cells."""
+    rng = np.random.default_rng(seed)
+    n = len(radius)
+    if n == 0:
+        return np.zeros((0, 6), F32)
+    own = owner.astype(np.int64).copy()
+    loose = own < 0
+    if loose.any():
+        cell = np.floor(center[loose, :2] / 4.0).astype(np.int64)
+        own[loose] = 10_000_000 + cell[:, 0] * 10_007 + cell[:, 1]
+    out = []
+    order = np.argsort(own, kind="stable")
+    uniq, start = np.unique(own[order], return_index=True)
+    end = np.r_[start[1:], n]
+    for s0, e0 in zip(start, end):
+        idx = order[s0:e0]
+        c, r, d = center[idx].astype(np.float64), radius[idx].astype(np.float64), density[idx]
+        k = int(np.clip(round(len(idx) / per), 1, max_k))
+        cent = c[rng.choice(len(idx), k, replace=False)]
+        for _ in range(6):
+            lab = np.argmin(((c[:, None, :] - cent[None]) ** 2).sum(-1), axis=1)
+            for j in range(k):
+                m = lab == j
+                if m.any():
+                    cent[j] = np.average(c[m], axis=0, weights=r[m] ** 3)
+        lab = np.argmin(((c[:, None, :] - cent[None]) ** 2).sum(-1), axis=1)
+        for j in range(k):
+            m = lab == j
+            if not m.any():
+                continue
+            rr = float((np.linalg.norm(c[m] - cent[j], axis=1) + r[m]).max()) * shrink
+            out.append((*cent[j], max(rr, float(r[m].max())), float(d[m].mean()), rng.random() * 100.0))
+    return np.asarray(out, F32)
+
+
 def static_from_env(env) -> StaticScene:
     """Extract everything the renderer draws statically from an Environment."""
     g = env.geometry
@@ -88,6 +129,9 @@ def static_from_env(env) -> StaticScene:
     s.sphere_radius = f(g.sphere_radius)
     s.sphere_density = f(g.sphere_density) if len(g.sphere_density) == len(g.sphere_radius) \
         else np.full(len(s.sphere_radius), 0.7, F32)
+    own = getattr(g, "sphere_owner", None)
+    s.sphere_owner = (np.asarray(own, np.int32).reshape(-1) if own is not None and len(own) == len(s.sphere_radius)
+                      else np.full(len(s.sphere_radius), -1, np.int32))
     s.capsule_p0 = f(g.capsule_p0, 3)
     s.capsule_p1 = f(g.capsule_p1, 3)
     s.capsule_radius = f(g.capsule_radius)

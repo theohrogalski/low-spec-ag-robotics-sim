@@ -517,7 +517,9 @@ class URDFRobot(Robot):
             self.state.collided = False
             return False
         pen_old, _ = self._penetration(env, *old_xyz, old_yaw)
-        block = pen_new >= pen_old - 1e-9           # moving out of an overlap is allowed
+        # moving out of an overlap or sliding along it (penetration not increasing) is
+        # allowed; requiring a strict decrease wedged drones against leaders/wires forever
+        block = pen_new > pen_old + 1e-9
         if not self.state.collided:
             env.events.append({"t": float(getattr(env, "t", 0.0)), "type": "collision", "fruit_id": -1,
                                "robot_id": self.id, "with": what, "depth": float(pen_new)})

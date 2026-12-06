@@ -10,17 +10,25 @@ the skill's Command are replaced by the learned :class:`PickPolicyController`
 kept). ``override: false`` disables the override (pure classical behaviour).
 
 Brain cfg keys: checkpoint (path, relative to models/), override (True),
-rl_phases ([servo, grasp, detach]), decider (fsm), plus SkillBrain keys.
+rl_phases ([detach]; full pick: [servo, grasp, detach]), decider (fsm), close_dist (0.07 m: the policy's
+'close' is passed on only within this ee-fruit distance = apple radius + robot
+grasp margin; a 'close' in servo hands the skill over to its grasp phase), plus
+SkillBrain keys. A learned 'open' while a fruit is held in grasp/detach is vetoed.
 """
 from __future__ import annotations
 
+import copy
 import warnings
 
 import numpy as np
 
 from agsim.control.executive import SkillBrain
 
-DEFAULT_PHASES = ("servo", "grasp", "detach")
+# Default: the learned policy does the detachment pull (direction + force ramp: its PickEnv
+# advantage); approach/grasp stay classical because PickEnv assumes a perfect fruit position while
+# the simulator's tracked fruit is off by a few cm (see docs/teams/control_learning.md).
+# rl_phases: [servo, grasp, detach] = full learned pick ("rl_full" in the comparison).
+DEFAULT_PHASES = ("detach",)
 
 
 def _find_pick_skill(skill):
@@ -49,6 +57,7 @@ class LearnedPickBrain(SkillBrain):
             self.controller, self.override = None, False
         self._active_skill = None
         self.n_override_ticks = 0
+        self.n_release_vetoes = 0
 
     def make_decider(self):
         from agsim.control.brains.hybrid import build_decider
@@ -78,13 +87,23 @@ class LearnedPickBrain(SkillBrain):
                 m = (d > 0.03) & (d < 0.12)
                 nbs = np.asarray(b.est_pos)[m] if m.any() else None
             grasped = obs.tool_state == "holding" or int(obs.held_fruit) >= 0
+            classical = copy.copy(cmd)
             cmd = self.controller.command(obs.t, np.asarray(obs.ee_pos, float), fruit, grasped=grasped,
                                           base=cmd, fruit_vel=fv, neighbours=nbs)
-            if sk.phase == "servo" and not grasped and cmd.tool in ("close", "pull"):
-                # keep the skill's phase machine in sync: the learned policy steers the ee in
-                # servo, the gripper closes only once the skill has switched to 'grasp'
-                # (otherwise grasp+detach happen unseen and the skill reports knocked_off).
-                cmd.tool, cmd.pull_force = "open", 0.0
+            if sk.phase == "servo" and not grasped:
+                if cmd.tool == "close":
+                    # the policy decided to grasp (within close_dist): hand the skill over to its
+                    # 'grasp' phase so its bookkeeping (holding -> detach -> stow, miss -> retreat)
+                    # sees the grasp; on robots 'close' = approach-until-in-margin, then grasp
+                    sk._set_phase(obs, "grasp")
+                    sk.grasp_pt = np.asarray(obs.ee_pos, float).copy()
+                elif cmd.tool == "pull":
+                    cmd.tool, cmd.pull_force = "open", 0.0
+            if grasped and cmd.tool == "open" and sk.phase in ("grasp", "detach"):
+                # safety: never let go of a fruit that is still being detached / held (PickEnv
+                # allows a release; under sim-to-sim shift it would drop the fruit on the tree)
+                cmd = classical
+                self.n_release_vetoes += 1
             self.n_override_ticks += 1
             self.status_text = f"{self.policy_kind}:{sk.phase} " + self.status_text
             self.trace.append({"t": obs.t, "policy": self.policy_kind, "phase": sk.phase, "tool": cmd.tool,

@@ -268,9 +268,23 @@ class LLMBrain(Brain):
             sk.status = SkillStatus.FAILURE
             sk.result = {"reason": f"exception: {type(e).__name__}: {e}"}
             cmd = None
+        self._drain_fruit_results(obs)
         if sk.status != SkillStatus.RUNNING:
             self._finish_skill(obs, sk.status)
         return cmd
+
+    def _drain_fruit_results(self, obs: Observation) -> None:
+        """Composite skills (pick_visible) expose each finished pick in ``fruit_results``:
+        report it at once (same as the classical executive) so events are timely and
+        survive pre-emption."""
+        sk = self._skill
+        fr = getattr(sk, "fruit_results", None) if sk is not None else None
+        if fr:
+            meta = self._skill_meta or {}
+            for res in fr:
+                self._fruit_event(obs, meta.get("task_id", -1), meta.get("name", "?"), dict(res), "")
+            fr.clear()
+            sk._fruit_events_drained = True
 
     def _finish_skill(self, obs: Observation, status: str) -> None:
         meta, sk = self._skill_meta or {}, self._skill
@@ -283,7 +297,7 @@ class LLMBrain(Brain):
         # BeliefManager marks fruit picked / lost and the coordinator stops re-assigning them
         if name == "pick_fruit":
             self._fruit_event(obs, tid, name, res, status)
-        elif name == "pick_visible":
+        elif name == "pick_visible" and not getattr(sk, "_fruit_events_drained", False):
             details = res.get("details") or []
             for d in details:
                 try:
@@ -303,8 +317,10 @@ class LLMBrain(Brain):
     def _fruit_event(self, obs: Observation, tid: int, skill: str, res: dict, status: str) -> None:
         bid = res.get("belief_id", -1)
         bid = int(bid) if isinstance(bid, (int, np.integer, float)) else -1
-        if res.get("picked") is True or (res.get("picked") is None and status == SkillStatus.SUCCESS
-                                         and res.get("reason", "ok") == "ok"):
+        picked = res.get("picked")
+        ok = bool(picked) if picked is not None else (status == SkillStatus.SUCCESS
+                                                      and res.get("reason", "ok") == "ok")
+        if ok:
             self.emit(obs, "fruit_picked", tid, n=1, skill=skill, belief_id=bid,
                       fruit_id=int(res.get("fruit_id", -1) if isinstance(res.get("fruit_id", -1),
                                                                          (int, np.integer)) else -1))
@@ -319,6 +335,7 @@ class LLMBrain(Brain):
 
     def _start_skill(self, obs: Observation, name: str, params: dict, task_id: int) -> bool:
         if self._skill is not None:
+            self._drain_fruit_results(obs)
             halt = getattr(self._skill, "halt", None)
             if halt is not None:
                 try:

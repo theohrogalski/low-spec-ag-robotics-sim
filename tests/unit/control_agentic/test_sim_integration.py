@@ -170,3 +170,17 @@ def test_mock_policy_on_real_obs_drone_picker(sim):
     calls, _, obs = _decide(sim, "picker_drone_0", [])
     assert int(obs.payload_capacity) == 0                       # drones carry one fruit to a bin
     assert calls and calls[0][0] in ("query_belief", "hover_or_wait")
+
+
+def test_llm_brain_pick_visible_events_once_per_fruit():
+    """pick_visible: each pick reported once with its belief id (drained per pick, not again at the end)."""
+    x, y = 7.4, 3.6
+    pts = [(x - 0.3, y - 0.55, 1.2), (x, y - 0.6, 1.5), (x + 0.3, y - 0.5, 1.8), (x, y + 0.6, 1.5)]
+    spec = make_spec("small_4w")
+    r = FakeRobot(spec, Pose(3.5, O.lane_y[1], 0, 0, 0, 0))
+    task = Task(id=12, kind="harvest_tree_side", tree_id=8, side=-1, assigned_to="r0", status="assigned")
+    h = Harness(r, O, FakeFruits(pts, tree_id=[8] * 4), make_belief(pts, tree_id=[8] * 4), tasks=[task])
+    b = build("brain", {"type": "llm", "backend": "mock", "decision_period": 0.5}, robot_id="r0", spec=spec)
+    h.run(b, 200, until=lambda hh: "task_done" in _kinds(b) or "task_failed" in _kinds(b))
+    picks = [e.data.get("belief_id") for e in b.outbox if e.kind == "fruit_picked"]
+    assert sorted(picks) == [0, 1, 2] and r.payload == 3, (_kinds(b), b.trace[-3:])

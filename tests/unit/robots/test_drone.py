@@ -214,3 +214,23 @@ def test_outer_yaw_loop_stable(name):
         ys = np.array(ys)
         assert ys.max() - 1.5 < 0.05
         assert np.ptp(ys[-200:]) < 0.02
+
+
+def test_imu_feels_collision_stop():
+    """Regression (2026-12-06): the collision gate zeroed the velocity but reported a
+    steady-hover specific force, so an INS integrating accel_body kept flying through
+    the obstacle (EKF then rejected every GNSS fix). Oracle: strapdown integration of
+    v += (R f - g e3) dt reproduces the true velocity across the impact."""
+    env = MockEnv(capsules=[((3.0, 0.0, 0.0), (3.0, 0.0, 4.0), 0.1)])
+    r, env = fly("drone_scout", z=2.0, env=env)
+    run(r, env, 50, Command())
+    v_ins = r.v.copy()
+    hit = False
+    r.apply_command(Command(twist=Twist(vx=2.0)))
+    for _ in range(300):
+        r.step(DT, env)
+        R = r.state.pose.rotation_matrix()
+        v_ins = v_ins + (R @ r.state.accel_body - np.array([0, 0, G])) * DT
+        hit |= r.state.collided
+    assert hit
+    np.testing.assert_allclose(v_ins, r.v, atol=0.05)

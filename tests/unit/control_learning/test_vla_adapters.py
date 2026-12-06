@@ -5,6 +5,7 @@ import io
 import json
 import socket
 import threading
+import types
 import urllib.error
 from urllib.parse import urlparse
 
@@ -178,6 +179,32 @@ def test_openpi_protocol_with_fake_server():
     assert e7.shape == (10, 7) and np.all(np.linalg.norm(e7[:, :3], axis=1) <= 0.05 + 1e-9)
     ad.close()
     srv.close()
+
+
+def test_ws_handshake_keeps_frame_sent_with_101():
+    """Server sends the 101 response and its first frame in one segment (race that used to
+    hang the client: the handshake read swallowed the metadata frame)."""
+    cli, srv = socket.socketpair()
+
+    def server():
+        req = b""
+        while b"\r\n\r\n" not in req:
+            req += srv.recv(1024)
+        key = next(ln.split(b":", 1)[1].strip().decode() for ln in req.split(b"\r\n")
+                   if ln.lower().startswith(b"sec-websocket-key"))
+        meta = io.BytesIO()
+        frame_sock = types.SimpleNamespace(sendall=meta.write)
+        va.ws_send(frame_sock, va.mp_pack({"policy": "x"}), mask=False)
+        srv.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                     f"Sec-WebSocket-Accept: {va.ws_accept_value(key)}\r\n\r\n").encode() + meta.getvalue())
+    th = threading.Thread(target=server, daemon=True)
+    th.start()
+    cli.settimeout(5.0)
+    va.ws_client_handshake(cli, urlparse("ws://pi.local:8000"))
+    op, data = va.ws_recv(cli)
+    assert va.mp_unpack(data) == {"policy": "x"}
+    th.join(5)
+    cli.close(); srv.close()
 
 
 def test_openpi_unreachable_raises_unavailable():

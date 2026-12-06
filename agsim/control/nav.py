@@ -586,14 +586,18 @@ def plan_drone_route(mv: MapView, start, goal, safe_alt: float, inflate: float =
     legs: list[DroneLeg] = []
     exy = s[:2]
     if mv.in_canopy_zone(s[:2], inflate) and s[2] < safe_alt:
-        exy = mv.push_out(s[:2], inflate + 0.2)
+        exy = _aisle_point(mv, s[:2])
+        if exy is None:
+            exy = mv.push_out(s[:2], inflate + 0.2)
         legs.append(DroneLeg(np.array([exy[0], exy[1], s[2]]), "egress", 0.12))
     cruise_z = max(safe_alt, s[2]) if s[2] < safe_alt + 3.0 else s[2]
     if s[2] < cruise_z - 1e-6:
         legs.append(DroneLeg(np.array([exy[0], exy[1], cruise_z]), "climb", 0.15))
     dxy = g[:2]
     if mv.in_canopy_zone(g[:2], inflate) and g[2] < safe_alt:
-        dxy = mv.push_out(g[:2], inflate + 0.2)
+        dxy = _aisle_point(mv, g[:2])
+        if dxy is None:
+            dxy = mv.push_out(g[:2], inflate + 0.2)
     legs.append(DroneLeg(np.array([dxy[0], dxy[1], cruise_z]), "cruise", 0.15))
     if g[2] < cruise_z:
         legs.append(DroneLeg(np.array([dxy[0], dxy[1], g[2]]), "descend", 0.12))
@@ -604,12 +608,26 @@ def plan_drone_route(mv: MapView, start, goal, safe_alt: float, inflate: float =
     return legs
 
 
-def _aisle_move_clear(mv: MapView, s, g, min_clear: float = 0.15, max_len: float = 4.0) -> bool:
+def _aisle_point(mv: MapView, xy):
+    """Closest point on the centreline of the aisle containing xy (the free corridor
+    drones use below canopy height), or None if xy is not in an aisle. In dense
+    orchards the inflated canopy circles cover the whole aisle, so push_out() could
+    only escape to the headland or ended between trees in the row."""
+    li, proj, _t, d = mv.nearest_lane(xy)
+    if li < 0 or d > 0.5 * float(mv.lane_w[li]) + 0.3:
+        return None
+    return np.asarray(proj, float)[:2].copy()
+
+
+def _aisle_move_clear(mv: MapView, s, g, min_clear: float = -0.6, max_len: float = 4.0) -> bool:
     """Short move inside one aisle that never gets closer to any canopy edge than
     the closer of its two endpoints (both already occupied by the drone, e.g. the
     viewpoints of a scan or a pick stand-off): fly it directly instead of the
     egress/climb/cruise/descend detour (which cost ~13 s per 0.45 m scan step in
-    narrow v-trellis aisles where the whole aisle lies in the inflated zone)."""
+    narrow v-trellis aisles where the whole aisle lies in the inflated zone).
+    ``min_clear`` may be negative: the canopy circle is a crude envelope (V-trellis,
+    walls) and pick stand-offs lie inside it; rigid contact is handled by goto's
+    stall detection."""
     a, b = np.asarray(s, float)[:2], np.asarray(g, float)[:2]
     if np.linalg.norm(b - a) > max_len:
         return False

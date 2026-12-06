@@ -47,13 +47,17 @@ def test_construct_without_checkpoint_warns_and_runs(btype):
     assert isinstance(brain.act(h.obs()), Command)
 
 
+FULL = {"rl_phases": ["servo", "grasp", "detach"], "close_dist": 0.045}   # fake gripper closes at once
+
+
+@pytest.mark.parametrize("extra", [{}, FULL], ids=["pull_only", "full_pick"])
 @pytest.mark.parametrize("btype,ck", [("rl", "ppo_pick.pt"), ("diffusion", "diffusion_pick.pt")])
-def test_learned_pick_brain_harvests_on_harness(btype, ck):
+def test_learned_pick_brain_harvests_on_harness(btype, ck, extra):
     if not (ckpt.MODELS_DIR / ck).exists():
         pytest.skip(f"models/{ck} not trained")
     task = Task(id=11, kind="harvest_fruit", fruit_ids=[0, 1], assigned_to="r0", status="assigned")
     spec, r, h = _harness([task])
-    brain = build("brain", {"type": btype}, robot_id="r0", spec=spec)
+    brain = build("brain", {"type": btype, **extra}, robot_id="r0", spec=spec)
     assert brain.loaded
     kinds = lambda: [e.kind for e in brain.outbox]  # noqa: E731
     h.run(brain, 150, until=lambda hh: "task_done" in kinds() or "task_failed" in kinds())

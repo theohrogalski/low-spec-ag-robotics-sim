@@ -576,11 +576,15 @@ def ws_client_handshake(sock, u) -> socket.socket:
            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
     sock.sendall(req.encode())
     resp = b""
-    while b"\r\n\r\n" not in resp:
-        c = sock.recv(1024)
+    while not resp.endswith(b"\r\n\r\n"):
+        # one byte at a time: the server may send its first frame (openpi metadata) right
+        # after the 101 response; a larger recv would swallow it and the client would hang
+        c = sock.recv(1)
         if not c:
             raise ConnectionError("handshake failed")
         resp += c
+        if len(resp) > 16384:
+            raise ConnectionError("handshake: response header too long")
     if b" 101 " not in resp.split(b"\r\n", 1)[0]:
         raise ConnectionError(f"handshake rejected: {resp[:60]!r}")
     accept = base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest())

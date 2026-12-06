@@ -28,4 +28,4 @@ class RLBrain(LearnedPickBrain):
             fn, self.model, self.loaded = load_ppo_policy(cfg.get("checkpoint", "ppo_pick.pt"))
         for x in w:
             warnings.warn(f"[rl] {x.message}")
-        return PickPolicyController(fn, control_hz=self.control_hz)
+        return PickPolicyController(fn, control_hz=self.control_hz, close_dist=float(cfg.get("close_dist", 0.07)))

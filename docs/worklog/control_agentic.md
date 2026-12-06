@@ -1,22 +1,12 @@
 # control_agentic work log
 ## Current state            (rewrite in place)
-- Done (code): `agsim/control/llm/` — types.py, schema.py, normalize.py, wire.py, tools.py, validator.py,
-  world.py (bounds = Environment order (xmin,xmax,ymin,ymax)), prompts.py, agent.py, bench.py,
-  backends/{base,mock(+scripted),anthropic_backend,ollama,openai_compat,hf_local,http_util}.py;
-  `agsim/control/brains/llm.py` (LLMBrain); `agsim/coordination/llm_allocator.py` (LLMAllocator);
-  pyproject optional-deps `llm-local = ["transformers", "torch"]`.
-- Done (tests): tests/unit/control_agentic/{test_schema_normalize,test_history_invariants,test_anthropic_backend,
-  test_validator,test_brain_e2e,test_open_backends,test_llm_allocator}.py.
-- Done (docs): docs/teams/control_agentic.md (design, backends, credentials, mixed fleet, Ollama/WSL, cost table,
-  verification, limitations, contract requests).
-- Full-sim smoke (2x4-tree orchard, all 8 robots brain=llm/mock, overrides in scratchpad simrun.py): runs without
-  errors; 150 s sim in 240 s wall; 75 decisions/robot, 0 validator rejections, 0 fallbacks; tasks: 2 scout done,
-  7 scout + 3 harvest failed, 0 fruit harvested in 150 s — NOT yet compared with fsm baseline (skill-level failures?).
-- Last test run: `pytest -q tests/unit/control_agentic` → 291 passed in ~10 s @ 2026-12-05T21:30
+- 2026-12-06: team retired; continued by Agent B (docs/worklog/agent_ml.md). Integration with real Simulation done:
+  belief-id fruit events, task_for_call attribution, make_skill, mock scouts both sides / prefers confirmed,
+  backend probe + if_unavailable (mock|keep|error), hybrid deciders llm/vla (agsim/control/llm/decider.py),
+  collect_llm_metrics covers deciders, configs/scenarios/mixed_brains.yaml. See docs/teams/control_agentic.md §7.
+- Last test run: tests/unit/control_agentic → 304 passed.
 ## Next steps               (ordered; rewrite in place)
-1. Compare full-sim harvest with brain=fsm on same overrides; inspect task_failed reasons (skill results in
-   brain.trace prompts' last_skill) to see if mock policy or skills are at fault.
-2. (later) Measure real models with `python -m agsim.control.llm.bench --backend ollama ...` once a server exists.
+1. Real-model measurements once credentials/servers exist (python -m agsim.control.llm.bench ...).
 ## Decisions & rationale    (append)
 - Manual tool loop (not SDK tool runner) — tools execute against the sim, validated + traced.
 - Neutral history = Anthropic block shape; Anthropic assistant turns appended verbatim (thinking kept).

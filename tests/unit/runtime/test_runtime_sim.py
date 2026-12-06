@@ -167,3 +167,22 @@ def test_last_pick_outcome_exposed_as_tool_sensor():
     sim.brains["ground_0"].act = lambda obs: (seen.append((obs.sensors.get("tool"), obs.new_msgs.get("tool"))), orig(obs))[1]
     sim.run(0.5)
     assert seen[0] == (out, out) and seen[-1] == (out, None)
+
+
+def test_cmd_est_to_true_maps_arm_targets_through_the_base():
+    """Regression B3 (2026-12-06): brains compute ee_target in the ESTIMATED map
+    frame; the robot executes it relative to its TRUE base. Unmapped, any estimator
+    error went straight into the tcp target (a few cm of EKF error = missed grasps)."""
+    import numpy as np
+    from agsim.core.sim import _cmd_est_to_true
+    from agsim.core.types import Pose
+    from agsim.robots.base import Command
+    est = Pose(1.0, 2.0, 0.0, 0.0, 0.0, 0.3)
+    true = Pose(1.1, 1.95, 0.0, 0.0, 0.0, 0.32)
+    rel = np.array([0.6, 0.4, 1.1])                 # target relative to the base
+    cmd = Command(ee_target=est.transform_point(rel), pull_dir=np.array([1.0, 0.0, 0.0]))
+    out = _cmd_est_to_true(cmd, est, true)
+    np.testing.assert_allclose(true.inverse_transform_point(out.ee_target), rel, atol=1e-12)
+    assert abs(np.arctan2(out.pull_dir[1], out.pull_dir[0]) - 0.02) < 1e-9
+    assert cmd.ee_target is not out.ee_target       # brain's command untouched
+    assert _cmd_est_to_true(cmd, true, true) is cmd

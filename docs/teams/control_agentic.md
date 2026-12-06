@@ -376,5 +376,5 @@ The header comments of that file give the exact commands for each real backend.
 * a real `Simulation(small_test)` with all robots on llm/mock (≥2 decisions, 0 rejections, 0 backend errors);
 * mock choices on **real observations**: scout task → `scan_tree(tree, +1)`; harvest_fruit → `pick_fruit(nearest listed belief id)`; payload full → `unload`; battery 0.1 → `recharge`; harvest_tree_side → `pick_visible`.
 
-`test_open_backends.py` adds the probe and up-front-fallback tests. Last run: 293 + 10 passed.
+`test_open_backends.py` adds the probe and up-front-fallback tests. Last run: `pytest -q tests/unit/control_agentic` → 304 passed.
 

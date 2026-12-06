@@ -1,17 +1,12 @@
 # control-learning work log
 ## Current state            (rewrite in place)
-- Done (all under agsim/control/learning/ unless noted):
-  - pick_env.py (PickEnv, OBS_DIM=27, ACT_DIM=5; detach criterion == world detach_threshold_force, err 2e-13), expert.py (ScriptedExpert ~98%), ppo.py, sanity_envs.py, checkpoint.py, datasets.py (recorder npz format), diffusion.py, vla_model.py (TinyVLA 158k params, 1.07 ms), vla_data.py (synthetic renderer 96x72), vla_adapters.py (builtin/openvla_http/openpi/lerobot + ActionNormalizer/ActionMapping/TemporalEnsembler/ChunkExecutor, stdlib websocket+msgpack), pick_controller.py (PickPolicyController, loaders), pick_brain.py (LearnedPickBrain: SkillBrain + learned override in pick_fruit phases servo/grasp/detach), torch_setup.py (aarch64 mkldnn off: Linear 530us -> 5us).
-  - agsim/control/brains/rl.py, diffusion.py, vla.py — registered; construct with missing ckpt (warning).
-  - models/diffusion_pick.pt (175k params, val MSE 0.025 vs var 0.124, closed-loop 85.7% vs expert 98.7%, 1.7 ms/chunk).
-  - scripts/train_ppo.py, train_diffusion.py, train_vla.py.
-  - Sim smoke (small_test.yaml, harvester brain=rl, 120 s): runs, override active 207 ticks; 0 harvested — but fsm baseline also 0 in 120 s (integration-level).
-- In progress (background): scripts/train_vla.py --seconds 300 -> models/vla_tiny.pt; scripts/train_ppo.py --seconds 170 (retrain on aligned physics) -> models/ppo_pick.pt.
-- Last test run: none yet (pytest files not written).
+- 2026-12-06: team retired; continued by Agent B (docs/worklog/agent_ml.md). DONE:
+  - models/ppo_pick.pt (success 0.998 vs expert 0.96), diffusion_pick.pt (85% closed loop), vla_tiny.pt (skill/side acc 1.0, lang ablation) — numbers in docs/teams/control_learning.md.
+  - tests/unit/control_learning/: test_pick_env, test_ppo, test_diffusion, test_vla, test_vla_adapters, test_learned_brains → 61 passed ~12 s.
+  - Fixes: NoiseSchedule linear clamp; PickPolicyController close gated by distance; LearnedPickBrain tool open in servo; openpi ws handshake race (swallowed metadata frame -> hang).
+  - docs/teams/control_learning.md; pyproject extra vla-local.
 ## Next steps               (ordered; rewrite in place)
-1. Collect VLA + PPO results; retrain VLA longer if target grounding weak.
-2. tests/unit/control_learning/: test_pick_env.py, test_ppo.py, test_diffusion.py, test_vla.py, test_vla_adapters.py (fake HTTP/ws servers, fake LeRobot policy), test_brains.py.
-3. docs/teams/control_learning.md; pyproject [vla-local] extra.
+1. (optional) fine-tune TinyVLA on recorded sim camera frames (domain shift from synthetic renderer).
 ## Decisions & rationale    (append)
 - RL/diffusion brains = SkillBrain (classical nav/tasks) + learned override of ee/tool in pick_fruit phases servo/grasp/detach; controller works in an approach-aligned frame (yaw latched per target) so the -x-trained policy transfers.
 - VLA external backends always run in 'ee' mode; skill mode is builtin-only.

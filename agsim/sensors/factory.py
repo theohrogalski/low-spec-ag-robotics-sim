@@ -57,7 +57,7 @@ def default_sensor_cfgs(kind: str, n_arms: int = 0) -> dict:
     if "drone" in k:
         cam = dict(CAMERA_COMMON, type="rgbd_camera", rate_hz=10.0, render_images=False,
                    mount_xyz=(0.12, 0.0, -0.05), mount_rpy=(0.0, 0.0, 0.0))
-        return {
+        out = {
             "imu": {"type": "imu", "preset": "bmi088", "rate_hz": 200.0},
             "gnss": {"type": "gnss", "rate_hz": 10.0, "mount_xyz": (0.0, 0.0, 0.08)},
             "baro": {"type": "baro", "rate_hz": 50.0, "extra_noise": 0.1},
@@ -65,6 +65,15 @@ def default_sensor_cfgs(kind: str, n_arms: int = 0) -> dict:
             "camera": cam,
             "detector": dict(cam, type="fruit_detector", rate_hz=5.0, camera="camera"),
         }
+        if n_arms > 0:
+            # eye-in-hand camera on the picking arm (moves with it): close-range, low
+            # depth noise view for the final visual servo (flying pickers' suction cups
+            # need ~1-2 cm accuracy; the body camera sees the fruit from ~0.7 m).
+            out["detector_wrist"] = dict(
+                CAMERA_COMMON, type="fruit_detector", rate_hz=10.0, max_range=1.2, hfov_deg=87.0,
+                topic="wrist_camera/detections", mount_override=True,
+                parent_link="arm0_wrist_camera_link", mount_xyz=(0.0, 0.0, 0.0), mount_rpy=(0.0, 0.0, 0.0))
+        return out
     cam = dict(CAMERA_COMMON, type="rgbd_camera", rate_hz=10.0, render_images=False,
                mount_xyz=(0.2, 0.0, 1.2), mount_rpy=(0.0, 0.1, 0.0))
     out = {

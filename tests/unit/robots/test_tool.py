@@ -189,3 +189,36 @@ def test_charging_at_station():
     d = make_robot("drone_scout", "d", 2, {"pose": (0.3, 0, 0.0, 0, 0, 0)})
     ticks([d], MockEnv(stations=[st]), 300)
     assert d.landed and d.state.charging and d.state.battery == 1.0
+
+
+def test_unknown_fruit_identity_still_interacts():
+    """Regression B1 (2026-12-06): brains only know a belief track, not the world's
+    fruit id, and send target_fruit=-1. The robot used to return early and never call
+    env.interact, so nothing was ever harvested. Now 'close' grasps the fruit at the tcp."""
+    r, env, p = setup_ground()
+    r.apply_command(Command(ee_target=p, tool="close", target_fruit=-1))
+    ticks([r], env, 300)
+    assert ("grasp", 0, False) in env.calls
+    assert r.state.held_fruit == 0
+    r.apply_command(Command(ee_target=p, tool="pull", target_fruit=-1, pull_force=30.0))
+    ticks([r], env, 3)
+    assert env.fruits.state[0] == FruitState.DETACHED_HELD
+
+
+def test_failed_grasp_is_one_attempt():
+    """Regression B8: a missed grasp used to leave the tool 'open' and re-roll the grasp
+    probability every tick until it succeeded. One close = one attempt."""
+    from agsim.world.base import PickOutcome
+    r, env, p = setup_ground()
+    real = env.interact
+
+    def always_miss(req):                           # e.g. the grasp-probability roll failed
+        if req.phase == "grasp":
+            env.calls.append((req.phase, req.fruit_id, req.at_bin))
+            return PickOutcome(False, "missed")
+        return real(req)
+    env.interact = always_miss
+    r.apply_command(Command(ee_target=p, tool="close", target_fruit=0))
+    ticks([r], env, 300)
+    assert sum(c[0] == "grasp" for c in env.calls) == 1
+    assert r.state.tool_state == "closed" and r.state.held_fruit == -1

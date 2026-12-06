@@ -114,6 +114,9 @@ def _child_main(conn, cfg, overrides, seed, snapshot_hz):          # pragma: no 
                             hist.append(sim.snapshot())
                     conn.send(("history", hist))
                     send_snapshot()
+                elif op == "camera_view":
+                    from agsim.gui.simrunner import set_camera_view
+                    set_camera_view(sim, msg[1], bool(msg[2]))
                 elif op == "call":
                     try:
                         getattr(sim, msg[1])(*msg[2])
@@ -279,6 +282,9 @@ class ProcessRunner:
     def call(self, name: str, *args) -> None:
         self.error = None
         self._send(("call", name, args))
+
+    def camera_view(self, robot_id: str, on: bool) -> None:
+        self._send(("camera_view", robot_id, bool(on)))
 
     def submit(self, fn) -> None:
         raise TypeError("ProcessRunner cannot run closures in the sim process; use call(name, *args)")

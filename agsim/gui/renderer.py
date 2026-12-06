@@ -22,7 +22,7 @@ import numpy as np
 from . import meshes, shaderlib
 from .glmath import aabbs_in_frustum, frustum_planes, look_at, ortho, spheres_in_frustum
 from .quality import Quality, get as get_quality
-from .scene import FrameScene, StaticScene, box_instances
+from .scene import FrameScene, StaticScene, box_instances, foliage_clusters
 
 F32 = np.float32
 
@@ -45,10 +45,11 @@ class CameraState:
 @dataclass
 class Environment3D:
     """Lighting / atmosphere parameters (linear colours)."""
-    sun_dir: tuple = (0.45, -0.35, 0.62)
-    sun_col: tuple = (2.6, 2.35, 2.0)
-    sky_zenith: tuple = (0.20, 0.38, 0.78)
-    sky_horizon: tuple = (0.70, 0.80, 0.92)
+    # late-afternoon "golden hour": low warm sun (long shadows), deep blue zenith
+    sun_dir: tuple = (0.457, -0.791, 0.407)       # azimuth -60 deg, elevation 24 deg
+    sun_col: tuple = (2.9, 2.3, 1.6)
+    sky_zenith: tuple = (0.10, 0.27, 0.70)
+    sky_horizon: tuple = (0.60, 0.72, 0.88)
     ground_bounce: tuple = (0.22, 0.24, 0.14)
     exposure: float = 0.85
     wind: tuple = (1.6, 0.9, 0.0)
@@ -126,14 +127,15 @@ class ChunkedInstances:
     def n_chunks(self) -> int:
         return len(self.lo)
 
-    def gather(self, planes, eye, band_edges, draw_dist, tier_dist=None):
-        """Return (list of arrays per band, n_visible_chunks)."""
+    def gather(self, planes, eye, band_edges, draw_dist, tier_dist=None, min_dist=0.0):
+        """Return (list of arrays per band, n_visible_chunks). Chunks nearer than ``min_dist``
+        are skipped (they are drawn by a finer LOD)."""
         nb = len(band_edges) + 1
         if self.n == 0:
             return [self.data[:0]] * nb, 0
         vis = aabbs_in_frustum(planes, self.lo, self.hi)
         d = np.linalg.norm(np.maximum(np.maximum(self.lo - eye, eye - self.hi), 0.0), axis=1)
-        vis &= d < draw_dist
+        vis &= (d < draw_dist) & (d >= min_dist)
         idx = np.nonzero(vis)[0]
         idx = idx[np.argsort(d[idx])]
         band = np.searchsorted(np.asarray(band_edges), d[idx], side="right")
@@ -236,6 +238,7 @@ class Renderer:
         }
         self._ground_vbo = None
         self.foliage_chunks = ChunkedInstances(np.zeros((0, 6), F32), np.zeros((0, 3)), np.zeros(0))
+        self.cluster_chunks = None
         self.bark_chunks = ChunkedInstances(np.zeros((0, 8), F32), np.zeros((0, 3)), np.zeros(0))
         self.static_boxes = np.zeros((0, 24), F32)
         self.static_blobs = np.zeros((0, 8), F32)
@@ -340,6 +343,9 @@ class Renderer:
         fol[:, 4] = s.sphere_density
         fol[:, 5] = rng.random(n) * 100.0
         self.foliage_chunks = ChunkedInstances(fol, s.sphere_center, s.sphere_radius)
+        # canopy LOD: ~6 member spheres per cluster impostor beyond the near band
+        cl = foliage_clusters(s.sphere_center, s.sphere_radius, s.sphere_density, s.sphere_owner)
+        self.cluster_chunks = ChunkedInstances(cl, cl[:, :3], cl[:, 3]) if len(cl) else None
         c = len(s.capsule_radius)
         bark = np.zeros((c, 8), F32)
         bark[:, :3] = s.capsule_p0
@@ -410,7 +416,6 @@ class Renderer:
         vao.release(); quad.release(); fbo.release()
         tex.build_mipmaps()
         tex.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
-        tex.anisotropy = 4.0
         tex.repeat_x = tex.repeat_y = False
         self._ground_tex = tex
         self._ground_rect = rect
@@ -580,9 +585,15 @@ class Renderer:
         self._draw_fruit(dp["fruit"], uni, "shfruit")
 
     # ------------------------------------------------------------ main entry
-    def render(self, fr: FrameScene, cam: CameraState, size, target=None) -> dict:
+    def can_composite_ui(self, target=None) -> bool:
+        """True if render() will run the post pass (which can composite a cached UI texture)."""
+        return not (self.q.render_scale >= 0.999 and not self.q.fxaa
+                    and (target is None or target is self.ctx.screen))
+
+    def render(self, fr: FrameScene, cam: CameraState, size, target=None, ui_tex=None) -> dict:
         """Render one frame into ``target`` (framebuffer, default ctx.screen)
-        covering ``size`` (w, h) pixels. Returns stats (counts, ms per section)."""
+        covering ``size`` (w, h) pixels. ``ui_tex``: premultiplied RGBA texture of the
+        dashboard, composited in the post pass. Returns stats (counts, ms per section)."""
         ctx = self.ctx
         t0 = time.perf_counter()
         self.stats = {"tris": 0}
@@ -611,7 +622,15 @@ class Renderer:
         q = self.q
 
         # --- CPU culling / LOD
-        fbands, st["chunks_foliage"] = self.foliage_chunks.gather(planes, eye, q.lod_dist, q.draw_dist)
+        if self.cluster_chunks is not None and q.foliage_lod[1] < 0:
+            # near + mid bands: every leaf sphere; far band: cluster impostors (1 m overlap so
+            # there are no holes at the boundary). Mid-range clusters looked like smooth balls.
+            near_mid, n0 = self.foliage_chunks.gather(planes, eye, [q.lod_dist[0]], q.lod_dist[1])
+            far, n1 = self.cluster_chunks.gather(planes, eye, [], q.draw_dist,
+                                                 min_dist=max(q.lod_dist[1] - 1.0, 0.0))
+            fbands, st["chunks_foliage"] = near_mid + far, n0 + n1
+        else:
+            fbands, st["chunks_foliage"] = self.foliage_chunks.gather(planes, eye, q.lod_dist, q.draw_dist)
         bbands, st["chunks_bark"] = self.bark_chunks.gather(
             planes, eye, [q.lod_dist[0]], q.draw_dist, tier_dist=[1e9, q.twig_dist])
         fruit = self.fruit_instances(fr, planes, eye)
@@ -723,7 +742,10 @@ class Renderer:
         ctx.viewport = (0, 0, int(size[0]), int(size[1]))
         pp = self.programs["post"]
         color.use(0)
-        self._apply(pp, {"u_tex": 0, "u_vignette": float(self.env.vignette)})
+        if ui_tex is not None:
+            ui_tex.use(1)
+        self._apply(pp, {"u_tex": 0, "u_ui": 1, "u_has_ui": 1.0 if ui_tex is not None else 0.0,
+                         "u_vignette": float(self.env.vignette)})
         if self._post_vao is None:
             self._post_vao = ctx.vertex_array(pp, [(self._tri, "2f", "in_pos")])
         self._post_vao.render(moderngl.TRIANGLES)

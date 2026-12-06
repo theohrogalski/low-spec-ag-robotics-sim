@@ -28,4 +28,4 @@ class DiffusionBrain(LearnedPickBrain):
                                                                 cfg.get("infer_steps"), cfg.get("n_action_steps"))
         for x in w:
             warnings.warn(f"[diffusion] {x.message}")
-        return PickPolicyController(fn, control_hz=self.control_hz)
+        return PickPolicyController(fn, control_hz=self.control_hz, close_dist=float(cfg.get("close_dist", 0.07)))

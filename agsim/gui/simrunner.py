@@ -21,6 +21,29 @@ import time
 from collections import deque
 
 
+def set_camera_view(sim, robot_id: str, on: bool, width: int = 320, height: int = 240) -> None:
+    """GUI sensor view: cameras normally do not render images (``render_images: false``, the
+    detector does not need pixels). While the dashboard shows a robot's sensors, enable its RGB-D
+    camera(s) at ``width``x``height``; restore the original configuration when it is hidden."""
+    rob = getattr(sim, "robot_by_id", {}).get(robot_id) if hasattr(sim, "robot_by_id") else None
+    if rob is None:
+        rob = next((r for r in getattr(sim, "robots", []) if r.id == robot_id), None)
+    if rob is None:
+        return
+    for s in getattr(rob, "sensors", {}).values():
+        if not hasattr(s, "render_images") or not hasattr(s, "cam"):
+            continue
+        if on and not hasattr(s, "_gui_orig"):
+            s._gui_orig = (s.render_images, s.enabled, s.cam)
+            from agsim.sensors.camera import CameraModel
+            s.cam = CameraModel(dict(getattr(s, "cfg", {}) or {}, width=width, height=height))
+            s.render_images = True
+            s.enabled = True
+        elif not on and hasattr(s, "_gui_orig"):
+            s.render_images, s.enabled, s.cam = s._gui_orig
+            del s._gui_orig
+
+
 class SimRunner:
     def __init__(self, sim, threaded: bool = False, budget_ms: float = 8.0,
                  snapshot_hz: float = 30.0):
@@ -64,6 +87,9 @@ class SimRunner:
         """Run ``sim.<name>(*args)`` between steps (same API as ProcessRunner)."""
         self.error = None
         self.submit(lambda s: getattr(s, name)(*args))
+
+    def camera_view(self, robot_id: str, on: bool) -> None:
+        self.submit(lambda s: set_camera_view(s, robot_id, on))
 
     def prewarm(self, seconds: float) -> list:
         """Blocking: advance ``seconds`` sim-s; returns snapshots every 0.5 s (for chart history)."""

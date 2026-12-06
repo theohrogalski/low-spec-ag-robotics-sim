@@ -93,6 +93,7 @@ DEFAULT_CTX = {
     "recharge_timeout": 3600.0,
     "unload_timeout": 15.0,
     "bin_drop_height": 0.8,       # m above bin for drones
+    "drone_arm_ext": 0.25,        # m drone body stands back; the arm extends this much to the fruit
 }
 
 
@@ -555,6 +556,23 @@ class GotoSkill(BaseSkill):
             leg = self.legs[self.leg]
         self.phase = leg.phase
         yaw_t = self.yaw_hold
+        # stall detection (rigid branches / trellis block the airframe; the drone can not
+        # see its own contact): no 5 cm progress toward the current leg for blocked_timeout
+        dleg = float(np.linalg.norm(leg.target - pos))
+        best = getattr(self, "_prog", None)
+        if best is None or best[0] != self.leg or dleg < best[1] - 0.05:
+            self._prog = (self.leg, dleg, obs.t)
+        elif dleg > leg.tol and obs.t - best[2] > self.ctx["blocked_timeout"]:
+            from agsim.control.nav import DroneLeg, _aisle_point
+            ap = None if getattr(self, "_escaped", False) else _aisle_point(self.mv, pos[:2])
+            if ap is not None and np.linalg.norm(ap - pos[:2]) > 0.1:
+                # wedged against rigid wood: back out horizontally to the aisle centreline first
+                self._escaped = True
+                self.legs.insert(self.leg, DroneLeg(np.array([ap[0], ap[1], pos[2]]), "egress", 0.15))
+                self._prog = None
+                return self.hold(obs)
+            self.fail("blocked", reached=False, dist=self._dist(obs), phase=self.phase)
+            return self.hold(obs)
         if self.leg == len(self.legs) - 1 and np.linalg.norm(leg.target - pos) < leg.tol:
             err = wrap(yaw_t - P.yaw)
             if abs(err) < self.ctx["yaw_tol"] or self.yaw_goal is None:
@@ -691,10 +709,10 @@ class ScanTreeSkill(BaseSkill):
             if self.sub.status == SkillStatus.RUNNING:
                 return cmd
             if self.sub.status == SkillStatus.FAILURE:
-                if self.vi == 0:
+                self.skipped += 1          # unreachable viewpoint (e.g. aisle too narrow up high)
+                if self.skipped >= len(self.views):
                     self.fail(self.sub.result.get("reason", "blocked"), **self._result(obs))
                     return self.hold(obs)
-                self.skipped += 1
                 self.vi += 1
                 self.sub = None
                 return self.hold(obs)
@@ -827,6 +845,8 @@ class PickFruitSkill(BaseSkill):
         velocity servo so the measured ee goes to ``ee`` (no arm IK needed)."""
         if ee is None:
             c = self.hold(obs)
+        elif self.drone and obs.spec.n_arms > 0 and getattr(self, "body_hold", None) is not None:
+            c = self._drone_arm_cmd(obs, np.asarray(ee, float))
         elif self.drone:
             e = np.asarray(ee, float) - np.asarray(obs.ee_pos, float)
             if not np.any(obs.ee_pos):
@@ -886,6 +906,37 @@ class PickFruitSkill(BaseSkill):
         # count as 'should be visible' -> false 'missing'.
         return bool(d @ R[:, 0] > math.cos(math.radians(30)))
 
+    def _drone_arm_cmd(self, obs, ee_goal: np.ndarray) -> Command:
+        """Drone manipulation: PI position hold of the body at ``body_hold`` (shifted
+        toward the goal only when the arm would run out of reach) + arm ee_target.
+        The arm (resolved-rate IK in the robot) also rejects body wobble."""
+        from agsim.control.planning import arm_mounts
+        P = obs.pose_est
+        pos = P.position
+        reach = float(obs.spec.arm_reach) * 0.88
+        sh = body_to_world(pos[0], pos[1], P.yaw, pos[2], arm_mounts(obs.spec)[0])
+        d = float(np.linalg.norm(ee_goal - sh))
+        if d > reach:                       # move the body in just enough
+            self.body_hold = self.body_hold + (ee_goal - sh) * min((d - reach) / d, 0.05)
+        dti = float(np.clip(obs.t - (getattr(self, "_bi_t", None) or obs.t), 0.0, 0.1))
+        # whatever ee error the arm does not remove (joint limits, rigid tool) is
+        # handed to the body slowly (0.8 1/s): arm = fast loop, body = slow loop
+        ee_err = ee_goal - self._ee(obs)
+        self.body_hold = self.body_hold + np.clip(0.8 * dti * ee_err, -0.03, 0.03)
+        e = self.body_hold - pos
+        if getattr(self, "_bi_t", None) is None or np.linalg.norm(e) > 0.5:
+            self._bi, self._bi_t = np.zeros(3), obs.t
+        self._bi_t = obs.t
+        self._bi = np.clip(self._bi + e * dti, -0.15, 0.15)
+        v = 1.2 * e + 0.8 * self._bi
+        n = float(np.linalg.norm(v))
+        if n > 0.3:
+            v *= 0.3 / n
+        yaw_t = math.atan2(-self.approach[1], -self.approach[0])
+        yerr = wrap(yaw_t - P.yaw)
+        wz = 0.0 if abs(yerr) < 0.05 else _yaw_rate(yerr, 0.3)
+        return Command(twist=Twist(vx=v[0], vy=v[1], vz=v[2], wz=wz), ee_target=ee_goal.copy(), arm=0)
+
     def _ee_speed(self, obs, ee) -> float:
         """Low-pass ee speed (m/s) from successive observations (drone wobble, arm motion)."""
         prev = getattr(self, "_ee_last", None)
@@ -919,9 +970,35 @@ class PickFruitSkill(BaseSkill):
         return self._cmd(obs, self._ee(obs), tool="open")
 
     # ---------------------------------------------------------------- main loop
+    def _compensate_pose_jump(self, obs):
+        """Keep the fruit tracker in the brain's (estimated) map frame when that frame
+        jumps: a GNSS fix change (RTK fixed <-> float) moves pose_est by up to ~0.3 m in
+        a second; detections and obs.ee_pos move with it, the low-pass tracker lagged ->
+        gate miss / false 'knocked_off'. Jump = pose_est change minus dead reckoning
+        (twist_est). Equivalent to servoing in a continuous odom frame (REP-105)."""
+        P = obs.pose_est
+        prev = getattr(self, "_pe_prev", None)
+        self._pe_prev = (obs.t, P.position.copy(), P.rotation_matrix())
+        if prev is None or obs.twist_est is None:
+            return
+        t0, p0, R0 = prev
+        dt = obs.t - t0
+        if dt <= 0 or dt > 0.5:
+            return
+        v = np.asarray(obs.twist_est.as_array()[:3], float) if hasattr(obs.twist_est, "as_array") \
+            else np.array([obs.twist_est.vx, obs.twist_est.vy, obs.twist_est.vz])
+        jump = P.position - (p0 + R0 @ v * dt)
+        if float(np.linalg.norm(jump)) > 0.005:
+            self.tracker.x = self.tracker.x + jump
+            self.fruit0 = self.fruit0 + jump
+
     def step(self, obs):
         if self.elapsed(obs) > self.timeout:
             return self._done(obs, False, "timeout")
+        if getattr(self, "phase", "navigate") != "navigate":
+            self._compensate_pose_jump(obs)
+        else:
+            self._pe_prev = None
         self._update_tracker(obs)
         fb = _tool_feedback(obs)
         ph = self.phase
@@ -940,7 +1017,12 @@ class PickFruitSkill(BaseSkill):
                     pre = self.fruit0 + a * self.pre_dist
                     yaw = math.atan2(-a[1], -a[0])
                     off = self._ee_offset_body(obs)
-                    body = pre - body_to_world(0, 0, yaw, 0, off)
+                    # stand back by drone_arm_ext and let the (telescopic) arm reach in:
+                    # with the arm at home the tcp is ~1 cm ahead of the rotor disk, so
+                    # servoing the whole body put the rotors into the rigid branches.
+                    ext = self.ctx["drone_arm_ext"] if obs.spec.n_arms > 0 else 0.0
+                    body = pre + a * ext - body_to_world(0, 0, yaw, 0, off)
+                    self.body_hold = body.copy()
                     self.sub = GotoSkill(ctx=self.ctx, x=float(body[0]), y=float(body[1]),
                                          z=float(max(body[2], 0.5)), yaw=float(yaw))
                 else:

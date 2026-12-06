@@ -47,7 +47,9 @@ class ImGuiModernGL:
                 continue
             if st in (imgui.ImTextureStatus.want_create, imgui.ImTextureStatus.want_updates):
                 pix = tex.get_pixels_array()
-                if st == imgui.ImTextureStatus.want_create or tex.tex_id == 0:
+                # unknown id: texture created by a previous App/GL context in this process
+                if st == imgui.ImTextureStatus.want_create or tex.tex_id == 0 \
+                        or tex.tex_id not in self.textures:
                     t = self.ctx.texture((tex.width, tex.height), 4, pix.tobytes())
                     t.filter = (moderngl.LINEAR, moderngl.LINEAR)
                     t.repeat_x = t.repeat_y = False
@@ -65,7 +67,8 @@ class ImGuiModernGL:
                 tex.status = imgui.ImTextureStatus.destroyed
 
     # ------------------------------------------------------------ draw
-    def render(self, draw_data, fb_size=None):
+    def render(self, draw_data, fb_size=None, include=None):
+        """Draw ``draw_data``. ``include(cmd_list) -> bool`` selects draw lists (default all)."""
         self._update_textures()
         io = self.io
         dw, dh = io.display_size.x, io.display_size.y
@@ -84,6 +87,8 @@ class ImGuiModernGL:
         self.prog["u_proj"].write(proj.tobytes())
         self.prog["u_tex"].value = 0
         for cl in draw_data.cmd_lists:
+            if include is not None and not include(cl):
+                continue
             vsz = cl.vtx_buffer.size() * imgui.VERTEX_SIZE
             isz = cl.idx_buffer.size() * imgui.INDEX_SIZE
             if vsz > self.vbo.size or isz > self.ibo.size:
@@ -126,6 +131,7 @@ class GlfwPlatform:
         self.user_key = None
         self.user_scroll = None
         self.user_char = None
+        self.n_events = 0                 # input events seen (UI cache invalidation)
         glfw.set_key_callback(window, self._on_key)
         glfw.set_char_callback(window, self._on_char)
         glfw.set_cursor_pos_callback(window, self._on_mouse)
@@ -153,6 +159,7 @@ class GlfwPlatform:
         return m
 
     def _on_key(self, win, key, sc, action, mods):
+        self.n_events += 1
         k = self.key_map.get(key)
         down = action != self.glfw.RELEASE
         if k is not None:
@@ -168,17 +175,22 @@ class GlfwPlatform:
             self.user_key(key, mods)
 
     def _on_char(self, win, ch):
+        self.n_events += 1
         if 0 < ch < 0x10000:
             self.io.add_input_character(ch)
 
     def _on_mouse(self, win, x, y):
         self.io.add_mouse_pos_event(x, y)
+        if self.io.want_capture_mouse:   # hover feedback only matters over the UI
+            self.n_events += 1
 
     def _on_button(self, win, button, action, mods):
+        self.n_events += 1
         if button < 5:
             self.io.add_mouse_button_event(button, action == self.glfw.PRESS)
 
     def _on_scroll(self, win, dx, dy):
+        self.n_events += 1
         self.io.add_mouse_wheel_event(dx, dy)
         if self.user_scroll and not self.io.want_capture_mouse:
             self.user_scroll(dx, dy)
