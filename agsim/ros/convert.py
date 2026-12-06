@@ -635,7 +635,7 @@ def metrics_from_ros(m: FleetMetrics) -> dict:
 
 def _pose6(p) -> list:
     if isinstance(p, Pose):
-        return [p.x, p.y, p.z, p.roll, p.pitch, p.yaw]
+        return [float(p.x), float(p.y), float(p.z), float(p.roll), float(p.pitch), float(p.yaw)]
     a = np.asarray(p if p is not None else np.zeros(6), dtype=np.float64).reshape(-1)
     return [float(x) for x in a[:6]] + [0.0] * (6 - min(6, a.size))
 

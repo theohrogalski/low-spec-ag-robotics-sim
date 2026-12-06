@@ -7,11 +7,11 @@
   - `agsim/control/executive.py` — SkillCall, BrainMemory, plan_for_task, SkillBrain shell (decider + executor + events), LatchedDecider.
   - `agsim/control/brains/{__init__,fsm,bt,mpc,hybrid}.py` — registry shows bt, fsm, hybrid, llm, mpc.
   - `tests/unit/control_classical/fakes.py` — FakeOrchard, FakeRobot (unicycle/bicycle/drone lag/ideal arm/tool), FakeFruits, make_belief, Harness.
-- In progress: smoke-testing pick_fruit with fakes (scratch script /tmp/claude-1000/s/702463532413/scratchpad/pick.py); goto smoke OK for small_4w/tank/large_4w/drone.
-- Last test run: no pytest files yet.
+  - tests: `tests/unit/control_classical/{conftest,test_nav_goto,test_drone,test_pick}.py`.
+- In progress: test_brains.py (FSM/BT closed loop + differential), test_mpc.py, test_skills_api.py.
+- Last test run: `pytest -q tests/unit/control_classical/` → 36 passed (1.9 s) @ 2026-12-05T21:20
 ## Next steps               (ordered; rewrite in place)
-1. Make pick_fruit pass smoke scenarios (perfect, swing, blocked, unreachable, slipped, missing, drone).
-2. Write pytest files: test_nav.py, test_drone.py, test_pick.py, test_brains.py (FSM≡BT differential), test_mpc.py, test_skills_api.py.
+1. Write test_brains.py (FSM≡BT differential), test_mpc.py, test_skills_api.py.
 3. docs/teams/control_classical.md with numbers.
 4. Final report to coordinator.
 ## Decisions & rationale    (append)
@@ -19,6 +19,7 @@
 - Side convention: side=+1 is the tree face toward left normal of canonical row direction (u_x>0) — documented in nav.py.
 - Ackermann: route starting behind the robot first drives forward to lane end + headland offset (R+1) then re-plans (no on-the-spot turns).
 - Detach detection without feedback: ee displacement > 6 cm while holding, or F/T force drop; optional tool feedback msg under sensors 'tool'/'pick_outcome'.
+- Ackermann lane entry: insert lead-in point R+0.5 m outside lane end on lane axis — PP otherwise cuts the corner tree.
 ## Contract requests / cross-team notes   (append)
 - robots: expose pick outcome (PickOutcome-like with .status) in obs.sensors['tool']; tool='release' with base stopped near a bin and nothing held => dump payload; tool='release' while holding detached fruit => stow onboard (payload+1); charging when stopped within ~0.6 m of station.
 - robots: spec.params keys used: min_turn_radius | wheelbase+max_steer, arm_mount(s), bin_offset, steering.
@@ -26,3 +27,4 @@
 ## Journal                  (append, newest last, timestamped `date -Is`)
 - 2026-12-05T13:40 — read contracts; wrote nav.py, planning.py, skills.py.
 - 2026-12-05T14:00 — after rate-limit interruption: verified files on disk; wrote executive.py, brains fsm/bt/mpc/hybrid/__init__; fakes.py; goto smoke tests pass; fixed Ackermann looping (turnaround via headland).
+- 2026-12-05T21:20 — 2nd rate-limit resume. Fixed: Ackermann lane lead-ins (corner-tree clip), corner slow-down in PathTracker, Stanley at virtual front axle, false F/T detach detection on pull-mode switch. nav/drone/pick suites: 36 passed.

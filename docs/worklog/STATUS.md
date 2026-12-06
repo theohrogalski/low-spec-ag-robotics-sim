@@ -28,6 +28,9 @@ Phase 1 — parallel team build (10 teams). Next: integration → independent bl
 ## Git
 Branch `dev` (master is empty/unborn). Integrator-only commits: milestone commits + WIP auto-snapshot every 30 min via `scripts/git_autosnapshot.sh 1800 20` (bounded ~10 h; restart it in a new session if needed).
 
+## Team completion
+- perf — DONE (reviewed). numba/native/torch raycasters exact vs oracle (0 non-grazing mismatches); numba 1.5–3.7M rays/s, native 1.8–6.7M rays/s (≈1200–5400× reference). Integrator re-ran: 20 passed. Kept its agsim/__init__.py Oryon numba workaround.
+
 ## Resume instructions (if the integrator session is lost)
 0. `git log --oneline` on `dev` to see the last checkpoint.
 1. Read ARCHITECTURE.md, this file, and every docs/worklog/<team>.md.

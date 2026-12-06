@@ -68,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--duration", type=float, default=None, help="sim seconds (default cfg.sim.duration)")
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--name", default=None, help="run name (default cfg.name)")
-    p.add_argument("--out", default=None, help="output root dir (default cfg.recording.out_dir)")
+    p.add_argument("--out", default=None, help="output root dir; implies recording (default cfg.recording.out_dir)")
     p.add_argument("--run-dir", default=None, help="exact run directory")
     p.add_argument("--no-record", action="store_true")
     p.add_argument("--dataset", action="store_true", help="record imitation dataset")
@@ -90,6 +90,7 @@ def main(argv=None) -> int:
         rec["enabled"] = False
     if args.out:
         rec["out_dir"] = args.out
+        rec["enabled"] = not args.no_record
     if args.run_dir:
         rec["run_dir"] = args.run_dir
         rec["enabled"] = True

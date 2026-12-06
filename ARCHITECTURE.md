@@ -19,6 +19,10 @@ contract; do not change their signatures without the integrator's approval
   2.x CPU, moderngl, glfw, pygame, imgui-bundle, python-pptx, anthropic, pytest.
   `pip install` into the venv if you truly need something small; record it in
   pyproject.toml optional deps.
+* **numba on this CPU (Qualcomm Oryon):** LLVM aborts on some njit/prange code unless
+  `NUMBA_CPU_NAME=generic`. `import agsim` sets it automatically (agsim/perf.py
+  `numba_cpu_workaround`); standalone scripts that import numba BEFORE agsim must
+  `export NUMBA_CPU_NAME=generic`. Run numba-heavy tests under `timeout`.
 * Be a good neighbour: ~9 teams share this machine. Keep each test file < 30 s,
   torch training in tests tiny (< 20 s), use `torch.set_num_threads(2)`, never
   leave background processes running.

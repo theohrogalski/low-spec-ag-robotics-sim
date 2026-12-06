@@ -410,7 +410,7 @@ def _fruits(cfg, rng, crop, trees, cp0, cp1, cr, cowner, bear_w, fpt, cluster_pr
             if k == 1:
                 offs = np.zeros((1, 3))
             else:
-                rho = 0.95 * r.mean() / np.sin(np.pi / k)
+                rho = 1.0 * r.max() / np.sin(np.pi / k)   # touching ring
                 a0 = rng.uniform(0, 2 * np.pi)
                 ang = a0 + 2 * np.pi * np.arange(k) / k
                 offs = np.stack([rho * np.cos(ang), rho * np.sin(ang), rng.normal(0, 0.01, k)], 1)

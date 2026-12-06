@@ -997,14 +997,15 @@ class PickFruitSkill(BaseSkill):
             ee = self._ee(obs)
             disp = float(np.linalg.norm(ee - self.grasp_pt))
             f = _ft_force(obs)
-            if f is not None:
+            F = min(self.ctx["pull_fmax"], self.ctx["pull_f0"] + self.ctx["pull_rate"] * T)
+            if f is not None and T > 0.15:
                 self.f_peak = max(self.f_peak, f)
-            if disp > self.ctx["detach_disp"] or (f is not None and self.f_peak > 5.0 and f < 0.3 * self.f_peak
-                                                  and T > 0.3):
+            # detached: ee moved away while holding, or wrist force collapsed although we still pull
+            if disp > self.ctx["detach_disp"] or (f is not None and self.f_peak > 5.0 and T > 0.3
+                                                  and f < 0.3 * min(self.f_peak, F)):
                 return self._to_stow(obs)
             axis = stem_axis_estimate(self.tracker.history)
             pdir = pull_direction(axis, a, mode)
-            F = min(self.ctx["pull_fmax"], self.ctx["pull_f0"] + self.ctx["pull_rate"] * T)
             ramp_T = (self.ctx["pull_fmax"] - self.ctx["pull_f0"]) / self.ctx["pull_rate"] + 1.0
             if T > ramp_T:
                 if self.pull_idx + 1 < len(PULL_SEQUENCE):
