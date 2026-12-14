@@ -132,3 +132,19 @@ def test_set_threads_roundtrip():
         assert numba.get_num_threads() == 2
     finally:
         set_threads(old)
+
+
+def test_grid_builders_skip_nonfinite_rows_with_dirty_memory():
+    """Regression: the numba builder half-marked invalid rows in an np.empty buffer, so the
+    y/z loops ran over uninitialised bounds and could spin for minutes (intermittent hang)."""
+    nb = pytest.importorskip("agsim.sensors.raycast.numba_backend")
+    junk = [np.full((256, 6), v, np.int64) for v in (10 ** 9, -10 ** 9, 7)]   # dirty the allocator
+    del junk
+    rng = np.random.default_rng(5)
+    fp = rng.uniform(-4, 4, (300, 3)); fr = rng.uniform(0.02, 0.3, 300)
+    fp[::7, 1] = np.nan; fp[3::11, 2] = np.inf          # invalid on y and z, not only x
+    a = accel.make_fruit_grid(fp, fr); b = nb.fruit_grid(fp, fr)
+    np.testing.assert_array_equal(a.start, b.start)
+    np.testing.assert_array_equal(a.items, b.items)
+    bad = set(np.flatnonzero(~np.isfinite(fp).all(axis=1)).tolist())
+    assert not bad & set(b.items.tolist())

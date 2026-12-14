@@ -291,7 +291,10 @@ def _build_grid(plo, phi, glo, gcs, dims):
             rng[i, k] = min(max(int(math.floor(a)), 0), dims[k] - 1)
             rng[i, 3 + k] = min(max(int(math.floor(b)), 0), dims[k] - 1)
         if not ok:
-            rng[i, 0] = 1; rng[i, 3] = 0   # empty range
+            # empty range on ALL axes: rng is np.empty, so a half-marked row would leave the
+            # y/z bounds as uninitialised memory and the loops below could spin for minutes
+            for k in range(3):
+                rng[i, k] = 1; rng[i, 3 + k] = 0
             continue
         for z in range(rng[i, 2], rng[i, 5] + 1):
             for y in range(rng[i, 1], rng[i, 4] + 1):

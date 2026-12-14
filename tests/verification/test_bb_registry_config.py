@@ -65,9 +65,7 @@ def test_documented_names_are_registered():
     assert "local" in available("bus")
 
 
-@pytest.mark.xfail(strict=True, reason="AUDIT-2: registry category 'raycaster' (ARCHITECTURE.md) is empty; "
-                                       "backends are only reachable via get_raycaster()")
-def test_raycaster_category_populated():
+def test_raycaster_category_populated():   # AUDIT-2 (fixed)
     assert set(available("raycaster")) >= {"numpy", "numba"}
 
 

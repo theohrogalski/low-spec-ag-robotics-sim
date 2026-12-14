@@ -30,7 +30,8 @@ _PROVIDERS: dict[str, list[str]] = {
     "detector": ["agsim.sensors"],
     "bus": ["agsim.core.bus", "agsim.ros.bus"],
     "recorder": ["agsim.data"],
-    "raycaster": ["agsim.sensors.raycast"],
+    "raycaster": ["agsim.sensors.raycast", "agsim.sensors.raycast.numba_backend",
+                  "agsim.sensors.raycast.native_backend"],  # torch: agsim/gpu (opt-in)
     "llm_backend": ["agsim.control.llm"],
 }
 

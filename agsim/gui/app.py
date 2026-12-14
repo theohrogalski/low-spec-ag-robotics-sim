@@ -5,9 +5,10 @@
     agsim-gui --quality low --speed 4
     agsim-gui --screenshot out.png --frames 30  # headless (standalone GL context)
 
-The sim runs in-process: DemoScene is stepped inline within a per-frame
-budget; the real Simulation is stepped on a background thread (SimRunner) so
-slow brains never stall rendering. See docs/teams/gui.md.
+Where the sim steps (``--sim-mode``): the built-in DemoScene inline within a
+per-frame budget; the real Simulation (``--cfg``) by default in a child process
+(simproc), so physics and slow brains never compete with rendering for the GIL.
+``--sim-mode thread`` / ``inline`` keep it in-process. See docs/teams/gui.md.
 """
 from __future__ import annotations
 

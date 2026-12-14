@@ -105,9 +105,12 @@ def build_grid(plo, phi, glo, cs, dims, valid=None) -> tuple[np.ndarray, np.ndar
         return np.zeros(ncell + 1, np.int64), np.zeros(0, np.int32)
     hi_i = dims - 1
     with np.errstate(invalid="ignore"):
-        i0 = np.clip(np.floor((plo - glo) / cs), 0, hi_i)
-        i1 = np.clip(np.floor((phi - glo) / cs), 0, hi_i)
-    ok = np.all(np.isfinite(i0) & np.isfinite(i1), axis=1)
+        f0 = np.floor((plo - glo) / cs)
+        f1 = np.floor((phi - glo) / cs)
+    # finiteness BEFORE clipping: np.clip maps +-inf to a valid cell, which used to admit them
+    ok = np.all(np.isfinite(f0) & np.isfinite(f1), axis=1)
+    i0 = np.clip(np.nan_to_num(f0), 0, hi_i)
+    i1 = np.clip(np.nan_to_num(f1), 0, hi_i)
     if valid is not None:
         ok &= valid
     i0 = np.where(ok[:, None], i0, 0).astype(np.int64)

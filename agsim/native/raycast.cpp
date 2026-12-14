@@ -172,7 +172,7 @@ void build_grid(int64_t N, const double* fp, const double* fr, Grid& g,
       rng[6 * i + k] = std::min<int64_t>(std::max<int64_t>((int64_t)std::floor(a), 0), g.dims[k] - 1);
       rng[6 * i + 3 + k] = std::min<int64_t>(std::max<int64_t>((int64_t)std::floor(b), 0), g.dims[k] - 1);
     }
-    if (!ok) { rng[6 * i] = 1; rng[6 * i + 3] = 0; continue; }
+    if (!ok) { for (int k = 0; k < 3; ++k) { rng[6 * i + k] = 1; rng[6 * i + 3 + k] = 0; } continue; }  // empty on all axes
     for (int64_t z = rng[6 * i + 2]; z <= rng[6 * i + 5]; ++z)
       for (int64_t y = rng[6 * i + 1]; y <= rng[6 * i + 4]; ++y)
         for (int64_t x = rng[6 * i]; x <= rng[6 * i + 3]; ++x)

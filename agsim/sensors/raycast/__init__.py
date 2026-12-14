@@ -21,7 +21,11 @@ Hit kinds: 0 none, 1 ground, 2 foliage, 3 branch(capsule), 4 box, 5 fruit
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
+
+from agsim.core.registry import register as _registry_register
 
 HIT_NONE, HIT_GROUND, HIT_FOLIAGE, HIT_BRANCH, HIT_BOX, HIT_FRUIT = 0, 1, 2, 3, 4, 5
 GOLDEN = 0.6180339887498949
@@ -30,14 +34,23 @@ _BACKENDS = {}
 
 
 def register_backend(name):
+    """Register a cast_rays-compatible backend. It is also entered in the plugin registry
+    (category "raycaster") so ``lookup("raycaster", name)`` / ``available("raycaster")`` work;
+    a raycaster is a function, so use lookup() rather than build()."""
     def deco(fn):
         _BACKENDS[name] = fn
+        _registry_register("raycaster", name)(fn)
         return fn
     return deco
 
 
-def get_raycaster(name: str = "numpy"):
-    """Return cast_rays-compatible function for backend name; falls back to numpy."""
+_WARNED: set[str] = set()
+
+
+def get_raycaster(name: str = "numpy", warn: bool = True):
+    """Return cast_rays-compatible function for backend name; falls back to numpy
+    (the slow reference) with a one-time warning if the backend is unavailable."""
+    err = None
     if name not in _BACKENDS:
         try:
             if name == "numba":
@@ -46,14 +59,20 @@ def get_raycaster(name: str = "numpy"):
                 from . import native_backend  # noqa: F401
             elif name == "torch":
                 from agsim.gpu import raycast_torch  # noqa: F401
-        except ImportError:
-            pass
+        except ImportError as e:
+            err = e
+    if name not in _BACKENDS and warn and name not in _WARNED:
+        _WARNED.add(name)
+        hint = {"numba": "pip install -e '.[fast]'", "native": "needs g++ or clang++",
+                "torch": "pip install -e '.[ml]'"}.get(name, f"known: {sorted(_BACKENDS)}")
+        warnings.warn(f"raycaster {name!r} unavailable ({err or 'unknown name'}); using the slow "
+                      f"numpy reference instead ({hint})", RuntimeWarning, stacklevel=2)
     return _BACKENDS.get(name, _BACKENDS["numpy"])
 
 
 def available_backends() -> list[str]:
     for n in ("numba", "native", "torch"):
-        get_raycaster(n)
+        get_raycaster(n, warn=False)
     return sorted(_BACKENDS)
 
 

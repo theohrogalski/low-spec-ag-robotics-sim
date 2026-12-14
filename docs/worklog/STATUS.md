@@ -50,6 +50,8 @@ After 3rd usage-limit stop, the 10 team agents are retired. Three consolidated a
 
 - Black-box auditor — DONE 2026-12-06 (reviewed). 204 tests in tests/verification/test_bb_*.py from docs only; 3 strict xfails = AUDIT-1..3 (docs/worklog/auditor.md). Full suite 1172 passed + 3 xfailed.
 
+- 2026-12-14 — README.md added. Fixes: intermittent hang in numba fruit-grid builder (half-marked invalid rows in an np.empty buffer → y/z loops over uninitialised bounds); numpy grid builder admitted ±inf fruit (finite check after clip); one-time warning when a requested raycaster is unavailable; AUDIT-2. Full suite 1174 passed, 2 xfailed.
+
 ## Open issues (after Phase 2)
 1. Picker drones harvest 0 (wrist-cam tracking, trellis contact, ~0.3 m float-RTK error under canopy).
 2. orchard_default 1.22× RT vs 10× target — needs skill-dependent sensor rates, numba visibility/detector, idle-robot physics decimation.
@@ -58,7 +60,7 @@ After 3rd usage-limit stop, the 10 team agents are retired. Three consolidated a
 5. No real LLM/VLA model exercised (no credentials/servers/GPU).
 6. AUDIT-3: in-sim EKF pose_cov overconfident (NEES 4.8 scout / 8.5 picker drone / 14.8 harvester vs ~3) — likely contributes to 1 and 4.
 7. AUDIT-1: sim.reset(seed) after a run does not reproduce a fresh run (state survives reset; diverges at t=4.26 s).
-8. AUDIT-2: registry category 'raycaster' empty; raycasters only via get_raycaster().
+8. ~~AUDIT-2~~ FIXED 2026-12-14: raycasters registered in the plugin registry (lookup/available).
 9. Realism note: drop to an empty bin's floor (0.57 m) damages fruit; review bin release.
 
 ## Phase 2 (integration) plan
